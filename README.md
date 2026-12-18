@@ -6,7 +6,35 @@ A native macOS dashboard, menu bar app and configurable desktop widget for usage
 
 **Version 0.10.0, build 15.** macOS 14 or later. This is an independent local utility, not an official OpenAI or Anthropic app. It reads account usage rather than estimating it from token counts.
 
-<a href="docs/images/menu-bar.png"><img src="docs/images/menu-bar.png" width="240" alt="Mock Usage in the menu bar, with three demo accounts"></a>
+[Features](#features) · [Install](#install) · [Connect containers](#connect-containers) · [Documentation](#documentation)
+
+## UI previews
+
+All eight previews use numbered demo accounts and sample usage. Select any image to open the full-resolution PNG. [How the previews are generated](docs/images/README.md)
+
+### Menu bar and desktop widgets
+
+<p align="center">
+  <a href="docs/images/menu-bar.png?raw=true"><img src="docs/images/menu-bar.png" width="240" align="top" alt="Menu bar showing usage for one GPTMock account and two Claude accounts"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/widget-small.png?raw=true"><img src="docs/images/widget-small.png" width="180" align="top" alt="Small widget with one account"></a> &nbsp;
+  <a href="docs/images/widget-medium.png?raw=true"><img src="docs/images/widget-medium.png" width="380" align="top" alt="Medium widget with two accounts"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/widget-large.png?raw=true"><img src="docs/images/widget-large.png" width="380" align="top" alt="Large widget showing three accounts in dark mode"></a> &nbsp;
+  <a href="docs/images/widget-large-light.png?raw=true"><img src="docs/images/widget-large-light.png" width="380" align="top" alt="Large widget showing the same accounts in light mode"></a>
+</p>
+
+### Overview, Sources and Settings
+
+<p align="center">
+  <a href="docs/images/overview.png?raw=true"><img src="docs/images/overview.png" width="249" align="top" alt="Overview with usage limits, credits, extra usage and available resets"></a> &nbsp;
+  <a href="docs/images/sources.png?raw=true"><img src="docs/images/sources.png" width="249" align="top" alt="Sources with detected container versions and compatibility"></a> &nbsp;
+  <a href="docs/images/settings.png?raw=true"><img src="docs/images/settings.png" width="249" align="top" alt="Settings for menu bar accounts, appearance and automatic refresh"></a>
+</p>
 
 ## Features
 
@@ -104,31 +132,3 @@ Local widgets use the extension's own sandbox snapshot directory without App Gro
 ## License
 
 [MIT](LICENSE). Modification, redistribution and commercial use are permitted under its terms.
-
-## UI previews
-
-These native previews use numbered demo accounts and sample usage. Select an image for the full-resolution PNG. [How the previews are generated](docs/images/README.md)
-
-### Desktop widgets
-
-<a href="docs/images/widget-small.png"><img src="docs/images/widget-small.png" width="180" alt="Small widget with one account"></a>
-<a href="docs/images/widget-medium.png"><img src="docs/images/widget-medium.png" width="380" alt="Medium widget with two accounts"></a>
-
-<a href="docs/images/widget-large.png"><img src="docs/images/widget-large.png" width="380" alt="Large widget with three accounts in dark mode"></a>
-<a href="docs/images/widget-large-light.png"><img src="docs/images/widget-large-light.png" width="380" alt="The same three accounts in light mode"></a>
-
-### Overview
-
-<a href="docs/images/overview.png"><img src="docs/images/overview.png" width="580" alt="Quota windows, credits, extra usage and saved reset counts"></a>
-
-<details>
-<summary>Sources and container compatibility</summary>
-
-<a href="docs/images/sources.png"><img src="docs/images/sources.png" width="580" alt="Sources with detected runtime versions and compatibility"></a>
-</details>
-
-<details>
-<summary>Settings and menu bar selection</summary>
-
-<a href="docs/images/settings.png"><img src="docs/images/settings.png" width="580" alt="Menu bar account selection, appearance and refresh settings"></a>
-</details>
