@@ -15,6 +15,8 @@ The published code and PNG previews use synthetic data. Private runtime files an
 
 Actions are pinned to commit hashes, use minimal permissions and do not receive provider credentials. Untrusted pull requests do not publish releases. Local reset tests are synthetic: CI has no Docker sessions or real reset credentials.
 
+On a pull request, Validate checks out the submitted head SHA with full history. This keeps the temporary GitHub test merge and its generated author out of the audit without allowing personal addresses in real commits. The branch must be current with main before merging. CodeQL still analyzes the proposed merge. After merging, Validate checks the resulting main history again.
+
 ## Free public-repository protections
 
 GitHub's standard hosted Actions runners are free for public repositories. Public repositories support free CodeQL code scanning and automatic secret scanning. Enable secret-scanning push protection and Dependabot vulnerability alerts in repository settings as available. Do not select paid larger runners or purchase a security plan for these public-repository checks.
