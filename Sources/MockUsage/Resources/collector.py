@@ -59,8 +59,8 @@ def reset_preflight_request(url, headers, budget, stage):
 
 # Exact runtime bindings are additive: never repoint an older release to a new adapter.
 RUNTIME_ADAPTERS = {
-    "gptmock": {"2026.9.29": "codex-wham-v1", "2026.11.16": "codex-wham-v1"},
-    "claude": {"2.1.325": "claude-oauth-v1"},
+    "gptmock": {"2026.9.29": "codex-wham-v1", "2026.11.16": "codex-wham-v1", "2026.12.12": "codex-wham-v1"},
+    "claude": {"2.1.325": "claude-oauth-v1", "2.1.352": "claude-oauth-v2"},
 }
 # Populate only with demonstrated incompatibilities, mapping exact versions to reasons.
 UNSUPPORTED_RUNTIMES = {"gptmock": {}, "claude": {}}
@@ -276,7 +276,15 @@ def claude_resets(data, now):
                 message="Some reset records could not be read" if malformed else "Saved resets; redeem in Claude", items=result)
 
 
-def normalize_claude(data, profile, now):
+def usage_percent(block, field, precise):
+    if precise:
+        value = number(block.get(field + "_precise"))
+        if value is not None and 0 <= value <= 100:
+            return value
+    return block.get(field)
+
+
+def normalize_claude(data, profile, now, *, precise=False):
     windows = []
     for key, title, scope, seconds in [
         ("five_hour", "5-hour window", "All models", 18000),
@@ -288,17 +296,28 @@ def normalize_claude(data, profile, now):
         if key == "seven_day" and not isinstance(block, dict):
             block = data.get("seven_day_oauth_apps")
         if isinstance(block, dict):
-            w = window(key, title, scope, block.get("utilization"), block.get("resets_at"), seconds)
+            w = window(key, title, scope, usage_percent(block, "utilization", precise), block.get("resets_at"), seconds)
             if w:
                 windows.append(w)
     for i, item in enumerate(data.get("limits") or []):
-        if not isinstance(item, dict) or item.get("kind") != "weekly_scoped":
+        if not isinstance(item, dict):
+            continue
+        # Some responses include only the consolidated session and weekly limits.
+        if precise and item.get("kind") in ("session", "weekly_all"):
+            key, title, seconds = (("five_hour", "5-hour window", 18000) if item["kind"] == "session"
+                                   else ("seven_day", "Weekly window", 604800))
+            if not any(w["id"] == key for w in windows):
+                w = window(key, title, "All models", usage_percent(item, "percent", True), item.get("resets_at"), seconds)
+                if w:
+                    windows.append(w)
+            continue
+        if item.get("kind") != "weekly_scoped":
             continue
         model = ((item.get("scope") or {}).get("model") or {})
         label = text(model.get("display_name"), "Model-specific")
         if label.lower() == "all models" or any(w["scope"] == label for w in windows):
             continue
-        w = window("scoped-" + str(i), "Weekly window", label, item.get("percent"), item.get("resets_at"), 604800)
+        w = window("scoped-" + str(i), "Weekly window", label, usage_percent(item, "percent", precise), item.get("resets_at"), 604800)
         if w:
             windows.append(w)
     account, org = profile.get("account") or {}, profile.get("organization") or {}
@@ -443,6 +462,8 @@ def claude_headers(now):
     home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
     with open(os.path.join(home, ".credentials.json")) as f:
         auth = json.load(f).get("claudeAiOauth") or {}
+    if auth.get("loginEnded"):
+        raise FetchError("login_ended")
     token = auth.get("accessToken")
     if not token:
         raise FetchError("missing_credentials")
@@ -526,7 +547,7 @@ def clear_claude_preflight():
         pass
 
 
-def collect_claude_v1():
+def collect_claude_v1(*, precise=False):
     now = dt.datetime.now(dt.timezone.utc).timestamp()
     headers = claude_headers(now)
     try:
@@ -540,7 +561,7 @@ def collect_claude_v1():
         profile = request("https://api.anthropic.com/api/oauth/profile", headers)
     except FetchError:
         pass
-    result = normalize_claude(data, profile, now)
+    result = normalize_claude(data, profile, now, precise=precise)
     save_claude_preflight(data, profile, headers, now)
     return result
 
@@ -861,9 +882,17 @@ class ClaudeOAuthV1Adapter:
         return redeem_claude_v1(intent)
 
 
+class ClaudeOAuthV2Adapter(ClaudeOAuthV1Adapter):
+    """Keep the CLI-owned auth and grant protocol, with precise quota windows."""
+
+    def collect(self):
+        return collect_claude_v1(precise=True)
+
+
 ADAPTERS = {
     "codex-wham-v1": CodexWhamV1Adapter(),
     "claude-oauth-v1": ClaudeOAuthV1Adapter(),
+    "claude-oauth-v2": ClaudeOAuthV2Adapter(),
 }
 
 

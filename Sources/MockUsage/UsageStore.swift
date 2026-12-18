@@ -7,6 +7,7 @@ import UsageCore
 #endif
 
 struct SourceState {
+    var widgetIssue: WidgetIssue?
     var runtime: ProviderRuntime?
     var snapshot: UsageSnapshot?
     var error: String?
@@ -38,6 +39,10 @@ final class UsageStore: ObservableObject {
     @Published var storageError: String?
     private var timer: Timer?
     private var wakeObserver: NSObjectProtocol?
+    #if WIDGET_SUPPORT
+    private var widgetReload: Task<Void, Never>?
+    private var lastRegistrationCheck = Date.distantPast
+    #endif
     private var notified: Set<String> = []
     private let directory: URL
 
@@ -120,6 +125,9 @@ final class UsageStore: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
+        #if WIDGET_SUPPORT
+        checkWidgetRegistration()
+        #endif
         timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.refreshDue() }
         }
@@ -127,7 +135,11 @@ final class UsageStore: ObservableObject {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
             object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.configuration.refreshAfterWake else { return }
+                guard let self else { return }
+                #if WIDGET_SUPPORT
+                self.checkWidgetRegistration()
+                #endif
+                guard self.configuration.refreshAfterWake else { return }
                 await self.refreshAll()
             }
         }
@@ -135,6 +147,9 @@ final class UsageStore: ObservableObject {
     }
 
     func refreshDue() async {
+        #if WIDGET_SUPPORT
+        checkWidgetRegistration()
+        #endif
         await withTaskGroup(of: Void.self) { group in
             for source in configuration.sources where source.enabled {
                 let state = states[source.id] ?? SourceState()
@@ -202,7 +217,7 @@ final class UsageStore: ObservableObject {
                 } else { record.catalog = catalog }
             } else {
                 record.error = "Model check unavailable (\(response.error ?? "invalid_response"))."
-                if ["http_401", "http_403", "credentials_expired", "missing_credentials"].contains(response.error ?? "") { record.catalog = nil }
+                if [.signIn, .denied].contains(WidgetIssue.forCollector(response.error)) { record.catalog = nil }
             }
         } catch { record.error = "Model check failed. Last successful catalog may be outdated." }
         guard configuration.sources.contains(source), modelConnectionKey(source) == connection else { return }
@@ -252,9 +267,20 @@ final class UsageStore: ObservableObject {
                 notifyIfNeeded(snapshot, source: source)
             } else {
                 fail(source, message: Self.message(for: response.error), retryAfter: response.retryAfter,
-                     clear: ["http_401", "http_403", "missing_credentials", "credentials_expired"].contains(response.error ?? ""))
+                     issue: .forCollector(response.error))
             }
-        } catch { fail(source, message: error.localizedDescription, retryAfter: nil, clear: false) }
+        } catch {
+            guard configuration.sources.contains(source), configuration.dockerContext == capturedConfig.dockerContext,
+                  configuration.dockerPath == capturedConfig.dockerPath else { return }
+            let issue: WidgetIssue
+            switch error as? BridgeError {
+            case .engineUnavailable: issue = .docker
+            case .stopped: issue = .stopped
+            case .missingContainer: issue = .missing
+            default: issue = .offline
+            }
+            fail(source, message: error.localizedDescription, retryAfter: nil, issue: issue)
+        }
         persistCache()
     }
 
@@ -317,9 +343,11 @@ final class UsageStore: ObservableObject {
         await refreshAll()
     }
 
-    private func fail(_ source: Source, message: String, retryAfter: Int?, clear: Bool) {
+    private func fail(_ source: Source, message: String, retryAfter: Int?, issue: WidgetIssue) {
         guard configuration.sources.contains(source) else { return }
         var state = states[source.id] ?? SourceState()
+        state.widgetIssue = issue
+        let clear = issue == .signIn || issue == .denied
         if clear { modelCatalogs[source.id]?.catalog = nil; modelCatalogs[source.id]?.error = "Account authentication is unavailable."; persistModelCatalogs() }
         state.failures += 1; state.isLoading = false; state.isLive = false; state.error = message
         state.snapshot = clear ? nil : state.snapshot?.withoutLiveResets()
@@ -331,6 +359,7 @@ final class UsageStore: ObservableObject {
 
     static func message(for code: String?) -> String {
         switch code {
+        case "login_ended": return "Claude sign-in ended. Run claude auth login inside this container."
         case "http_401", "credentials_expired": return "Sign-in expired. Renew the session in this container, then refresh."
         case "http_403": return "Usage access denied for this account or credential scope."
         case "http_429": return "Provider rate limit reached. Cached data is shown; the next scheduled check will retry."
@@ -359,6 +388,7 @@ final class UsageStore: ObservableObject {
             configuration.sources[index] = source
         } else { configuration.sources.append(source) }
         saveConfiguration()
+        persistCache()
         Task { await refresh(source); await refreshModels(source) }
     }
 
@@ -373,6 +403,37 @@ final class UsageStore: ObservableObject {
         Task { await refreshAll() }
     }
 
+    var widgetAccounts: [WidgetAccount] {
+        accounts.map { account in
+            WidgetAccount(id: account.id, name: account.name, snapshot: account.state.snapshot,
+                          isLive: account.state.isLive, issue: account.state.widgetIssue)
+        }
+    }
+
+    #if WIDGET_SUPPORT
+    /// macOS can lose the local ad-hoc extension registration after a system update.
+    private func checkWidgetRegistration() {
+        guard Date().timeIntervalSince(lastRegistrationCheck) >= 900,
+              let plugins = Bundle.main.builtInPlugInsURL else { return }
+        lastRegistrationCheck = Date()
+        let plugin = plugins.appendingPathComponent("MockUsageWidget.appex")
+        guard FileManager.default.fileExists(atPath: plugin.path) else { return }
+        Task {
+            do {
+                let listing = try await DockerBridge.execute(path: "/usr/bin/pluginkit",
+                    arguments: ["-m", "-A", "-D", "-v", "-i", WidgetSnapshotFile.extensionIdentifier],
+                    input: nil, timeout: 8)
+                guard !String(decoding: listing, as: UTF8.self).contains(plugin.path) else { return }
+                _ = try await DockerBridge.execute(path: "/usr/bin/pluginkit",
+                    arguments: ["-a", plugin.path], input: nil, timeout: 8)
+                WidgetCenter.shared.reloadTimelines(ofKind: "MockUsageWidget")
+            } catch {
+                storageError = "Could not check the desktop widget registration. Reinstall Mock Usage if the widget is missing."
+            }
+        }
+    }
+    #endif
+
     private func persistCache() {
         let values = states.reduce(into: [String: UsageSnapshot]()) { result, entry in
             if let snapshot = entry.value.snapshot { result[entry.key.uuidString] = snapshot.withoutLiveResets() }
@@ -381,11 +442,14 @@ final class UsageStore: ObservableObject {
         catch { storageError = "Could not save the local usage cache." }
         #if WIDGET_SUPPORT
         do {
-            try WidgetSnapshotFile.write(accounts.compactMap { account in
-                guard let snapshot = account.state.snapshot else { return nil }
-                return WidgetAccount(id: account.id, name: account.name, snapshot: snapshot, isLive: account.state.isLive)
-            })
-            WidgetCenter.shared.reloadTimelines(ofKind: "MockUsageWidget")
+            guard try WidgetSnapshotFile.write(widgetAccounts) else { return }
+            // A single poll can complete several source reads within a few milliseconds.
+            widgetReload?.cancel()
+            widgetReload = Task {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                WidgetCenter.shared.reloadTimelines(ofKind: "MockUsageWidget")
+            }
         } catch { storageError = "The desktop widget snapshot could not be updated." }
         #endif
     }

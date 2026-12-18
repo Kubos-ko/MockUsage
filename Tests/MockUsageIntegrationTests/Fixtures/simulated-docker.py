@@ -35,7 +35,7 @@ for name in ['request', 'post_reset', 'post_gpt_reset', 'gpt_headers', 'claude_h
 module['detect_runtime_version'] = lambda _: scenario['version']
 if scenario['status'] == 'unsupported':
     module['UNSUPPORTED_RUNTIMES'][provider][scenario['version']] = 'Synthetic incompatible runtime.'
-adapter = module['ADAPTERS'][module['READ_ONLY_FALLBACKS'][provider]]
+adapter = module['ADAPTERS'][module['RUNTIME_ADAPTERS'][provider].get(scenario['version'], module['READ_ONLY_FALLBACKS'][provider])]
 with patch.object(adapter, 'collect', return_value=snapshot, side_effect=module['FetchError'](scenario['error'], scenario.get('retryAfter')) if scenario.get('error') else None), patch.object(adapter, 'redeem', side_effect=forbidden):
     sys.argv = ['collector.py', provider]
     module['main']()

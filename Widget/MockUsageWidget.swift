@@ -18,8 +18,7 @@ struct UsageTimeline: AppIntentTimelineProvider {
     }
     func timeline(for configuration: UsageConfiguration, in context: Context) async -> Timeline<UsageEntry> {
         let entry = await snapshot(for: configuration, in: context)
-        let staleDates = Set(entry.accounts.map { $0.snapshot.capturedDate.addingTimeInterval(900) })
-            .filter { $0 > entry.date }.sorted()
+        let staleDates = Set(entry.accounts.flatMap { $0.transitions(after: entry.date) }).sorted()
         return Timeline(entries: [entry] + staleDates.map { UsageEntry(date: $0, accounts: entry.accounts) },
                         policy: .after(Date().addingTimeInterval(900)))
     }
@@ -41,37 +40,7 @@ struct UsageWidgetView: View {
                 let layout = family == .systemMedium ? AnyLayout(HStackLayout(alignment: .top, spacing: 14)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                 layout {
                   ForEach(entry.accounts.prefix(family == .systemSmall ? 1 : family == .systemLarge ? 3 : 2)) { account in
-                    VStack(alignment: .leading, spacing: 4) {
-                        let dense = family == .systemLarge && entry.accounts.count == 3
-                        HStack(alignment: .firstTextBaseline) {
-                        Text(account.name).font(.system(size: family == .systemLarge ? 14 : 13, weight: .semibold)).lineLimit(1)
-                        if dense { Spacer(minLength: 4) }
-                        if dense, let used = account.snapshot.mostUsed { Text("\(Int(used))%").font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit() }
-                        }
-                        if !(family == .systemLarge && entry.accounts.count == 3), let used = account.snapshot.mostUsed { Text("\(Int(used))% used").font(.system(size: family == .systemLarge ? 26 : 22, weight: .semibold, design: .rounded)).monospacedDigit() }
-                        if let window = account.snapshot.windows.max(by: { $0.usedPercent < $1.usedPercent }) {
-                            GeometryReader { geometry in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(.secondary.opacity(0.2))
-                                    Capsule().fill(account.snapshot.provider == .gptmock ? Color.mint : Color.orange)
-                                        .frame(width: geometry.size.width * min(100, max(0, window.usedPercent)) / 100)
-                                }
-                            }.frame(height: 7)
-                                .accessibilityLabel("Usage")
-                                .accessibilityValue("\(Int(window.usedPercent)) percent")
-                            if family != .systemSmall {
-                                Text(window.title).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            if !dense, let date = window.resetDate {
-                                HStack { Text("Reset"); Text(date, style: .relative) }.font(.system(size: 11)).foregroundStyle(.secondary)
-                            }
-                        } else { Text("Quota unavailable").font(.system(size: 11)).foregroundStyle(.secondary) }
-                        HStack(spacing: 3) {
-                            Text(account.isLive && entry.date.timeIntervalSince(account.snapshot.capturedDate) < 900 ? "Measured" : "Last known")
-                            Text(account.snapshot.capturedDate, style: .time)
-                        }.font(.system(size: 11)).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                      .accessibilityElement(children: .combine)
+                    accountView(account)
                   }
                 }
 
@@ -86,6 +55,67 @@ struct UsageWidgetView: View {
         }
         .widgetURL(URL(string: "mockusage://overview"))
     }
+
+    private func accountView(_ account: WidgetAccount) -> some View {
+        let dense = family == .systemLarge && entry.accounts.count == 3
+        let fresh = account.fresh(at: entry.date)
+        let accent: Color = fresh ? (account.snapshot?.provider == .gptmock ? .mint : .orange) : .secondary
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(account.name).font(.system(size: family == .systemLarge ? 14 : 13, weight: .semibold)).lineLimit(1)
+                if dense, let window = account.window {
+                    Spacer(minLength: 0)
+                    percentage(window, compact: true).fixedSize()
+                }
+            }
+            if let snapshot = account.snapshot {
+                if let window = account.window {
+                    if !dense { percentage(window, compact: false) }
+                    GeometryReader { geometry in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.secondary.opacity(0.2))
+                            Capsule().fill(accent)
+                                .frame(width: geometry.size.width * min(100, max(0, window.usedPercent)) / 100)
+                        }
+                    }.frame(height: 7).accessibilityHidden(true)
+                    if family != .systemSmall {
+                        Text(window.scope == "All models" ? window.title : "\(window.scope) · \(window.title)")
+                            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    if fresh, !dense, let date = window.resetDate {
+                        HStack(spacing: 3) { Text("Reset in"); Text(date, style: .relative) }
+                            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                } else {
+                    Text("Quota unavailable").font(.caption).foregroundStyle(.secondary)
+                }
+                if fresh {
+                    Text("Measured \(snapshot.capturedDate, style: .time)")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                } else {
+                    let stamp = snapshot.capturedDate.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+                    Text("\(account.issue?.title ?? "Last known") · \(stamp)")
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(dense ? 1 : 2)
+                }
+            } else {
+                Label(account.issue?.title ?? "Waiting for data", systemImage: "exclamationmark.circle")
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(.orange).lineLimit(2)
+                if !dense {
+                    Text(account.issue == .signIn ? "Sign in inside the container." : "Open Mock Usage for details.")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func percentage(_ window: UsageWindow, compact: Bool) -> some View {
+        Text("\(window.usedPercent.formatted(.number.precision(.fractionLength(0...1))))%\(compact ? "" : " used")")
+            .font(.system(size: !compact && family == .systemLarge ? 26 : 22, weight: .semibold, design: .rounded))
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+    }
+
 }
 
 @main

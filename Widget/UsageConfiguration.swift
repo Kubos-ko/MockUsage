@@ -4,7 +4,7 @@ import AppIntents
 /// installations cannot resolve the entity registry while generating timelines.
 struct UsageAccountOptions: DynamicOptionsProvider {
     func results() async throws -> IntentItemCollection<String> {
-        let items = [IntentItem("__automatic__", title: "Automatic / not selected")] + WidgetSnapshotFile.read().map {
+        let items = [IntentItem("__automatic__", title: "Automatic / not selected")] + WidgetSnapshotFile.read().filter { $0.snapshot != nil }.map {
             IntentItem($0.id, title: "\($0.name)")
         }
         return IntentItemCollection(sections: [IntentItemSection(items: items)])
@@ -28,12 +28,7 @@ struct UsageConfiguration: WidgetConfigurationIntent {
     }
 
     func accounts(limit: Int) -> [WidgetAccount] {
-        let available = WidgetSnapshotFile.read()
-        // Ignore slots hidden by the current size, including after resizing a widget.
-        let slots = Array([primaryAccountID, secondAccountID, thirdAccountID].prefix(limit))
-        let selected = slots.compactMap { $0 }.filter { $0 != "__automatic__" }
-        let ids = DisplaySelection.identifiers(available: available.map(\.id),
-            selected: selected.isEmpty ? nil : selected, limit: limit)
-        return ids.compactMap { id in available.first { $0.id == id } }
+        WidgetAccount.resolve(WidgetSnapshotFile.read(),
+            slots: [primaryAccountID, secondAccountID, thirdAccountID], limit: limit)
     }
 }

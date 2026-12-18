@@ -4,13 +4,16 @@ import UsageCore
 #endif
 
 enum BridgeError: LocalizedError {
-    case unavailable, timeout, invalidOutput, failed
+    case unavailable, timeout, invalidOutput, failed, engineUnavailable, stopped, missingContainer
     var errorDescription: String? {
         switch self {
         case .unavailable: return "Docker CLI not found. Set its path in Settings."
         case .timeout: return "Container request timed out. Check Docker and network access."
         case .invalidOutput: return "Container returned an unsupported response."
         case .failed: return "Docker could not run the collector. Check the container name, Docker context and Python 3."
+        case .engineUnavailable: return "Docker is unreachable. Start Docker or check the context in Settings."
+        case .stopped: return "Container is not running. Start it in Docker to resume monitoring."
+        case .missingContainer: return "Container not found. Check the container and Docker context in Sources."
         }
     }
 }
@@ -50,8 +53,23 @@ enum DockerBridge {
         let input = try Data(contentsOf: url)
         let args = ["--context", configuration.dockerContext, "exec", "-i", source.container,
                     "python3", "-", source.provider.rawValue]
-        let data = try await execute(path: configuration.dockerPath, arguments: args, input: input)
-        return try decode(CollectorResponse.self, from: data)
+        do {
+            let data = try await execute(path: configuration.dockerPath, arguments: args, input: input)
+            return try decode(CollectorResponse.self, from: data)
+        } catch BridgeError.failed {
+            // Only diagnose a failed read. Never rerun a collector action or parse private stderr.
+            let context = ["--context", configuration.dockerContext]
+            let status = try? await execute(path: configuration.dockerPath,
+                arguments: context + ["container", "inspect", "--format", "{{.State.Status}}", source.container],
+                input: nil, timeout: 5)
+            if let status {
+                let running = String(decoding: status, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "running"
+                throw running ? BridgeError.failed : BridgeError.stopped
+            }
+            let engine = try? await execute(path: configuration.dockerPath,
+                arguments: context + ["version", "--format", "{{.Server.Version}}"], input: nil, timeout: 5)
+            throw engine == nil ? BridgeError.engineUnavailable : BridgeError.missingContainer
+        }
     }
 
     static func redeem(source: Source, configuration: Configuration, snapshot: UsageSnapshot, grant: ResetGrant) async throws -> ResetResponse {

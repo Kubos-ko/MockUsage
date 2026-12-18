@@ -33,7 +33,14 @@ A common selection drives both bars and percentages, so their counts match. Mint
 
 Each source can use the app default, 1/5/15/30 minutes, or manual refresh. The default is five minutes on a new installation. Paused sources are not polled. The app's timer continues with the dashboard closed; quitting the app stops collection. Wake refresh is optional.
 
-Failed reads retry at the configured interval (minimum one minute). Provider Retry-After can postpone both automatic and manual reads. Cached / retrying and the next check time distinguish temporary failures from fresh data. Renew expired credentials inside the provider container; the app never asks you to paste tokens.
+Failed reads retry at the configured interval (minimum one minute). Provider Retry-After can postpone both automatic and manual reads. Check Sources for the next attempt and detected runtime. The app never asks you to paste tokens.
+
+- **Start Docker** means the engine or configured context is unreachable. Start Docker Desktop and check the context in Settings.
+- **Start container** means the selected container exists but is not running. Start it in Docker, then wait for the next check or use Refresh source.
+- **Sign in again** means the session is unavailable. For Claude Code, run `docker exec -it your-claude-container claude auth login --claudeai` in Terminal and complete sign-in for that account. Usage is cleared on authentication failure.
+- **Check Sources** keeps an unavailable selection in its original slot. If the same verified account returns, the slot fills again. To switch accounts intentionally, use Edit Widget.
+
+Gray bars show last-known readings with a date and time. A widget stops counting down after the displayed limit expires or a reading reaches 15 minutes. A new measurement restores live colors when the source is available. WidgetKit controls when macOS redraws the widget.
 
 Model availability is attempted once per connection and only manually thereafter through Check models now. Attempts persist across restarts. Upgrades mark old catalogs as last-known; account changes clear old-account catalogs. API-listed Claude models without verified account access are Unverified, not necessarily unavailable. Checks do not run model inference.
 

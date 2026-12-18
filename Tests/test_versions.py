@@ -38,14 +38,38 @@ class VersionCompatibilityTests(unittest.TestCase):
 
 class AdapterRoutingTests(unittest.TestCase):
     def test_existing_versions_keep_exact_adapter_bindings(self):
-        expected = {"gptmock": {"2026.9.29": "codex-wham-v1", "2026.11.16": "codex-wham-v1"},
-                    "claude": {"2.1.325": "claude-oauth-v1"}}
+        expected = {"gptmock": {"2026.9.29": "codex-wham-v1", "2026.11.16": "codex-wham-v1",
+                                "2026.12.12": "codex-wham-v1"},
+                    "claude": {"2.1.325": "claude-oauth-v1", "2.1.352": "claude-oauth-v2"}}
         for provider, versions in expected.items():
             for version, adapter_id in versions.items():
                 with self.subTest(provider=provider, version=version), patch.object(c, "detect_runtime_version", return_value=version):
                     runtime = c.runtime_info(provider)
                     self.assertEqual(runtime["adapterID"], adapter_id)
                     self.assertEqual(runtime["compatibilityStatus"], "verified")
+
+    def test_precise_claude_windows_and_legacy_rollback(self):
+        usage = {"five_hour": {"utilization": 11, "utilization_precise": 10.65},
+                 "limits": [{"kind": "session", "percent": 11},
+                            {"kind": "weekly_all", "percent": 45, "percent_precise": 101},
+                            {"kind": "weekly_scoped", "scope": {"model": {"display_name": "Demo"}},
+                             "percent": 0, "percent_precise": 0.25}]}
+        for version, percentages in [("2.1.325", [11, 0]), ("2.1.352", [10.65, 45, 0.25]),
+                                     ("2.1.352-beta", [11, 0]), ("2.1.325", [11, 0])]:
+            with self.subTest(version=version), patch.object(c, "detect_runtime_version", return_value=version), \
+                    patch.object(c, "claude_headers", return_value={}), \
+                    patch.object(c, "request", side_effect=[usage, {}]), patch.object(c, "save_claude_preflight"):
+                result = c.collect("claude")
+                self.assertEqual([w["usedPercent"] for w in result["windows"]], percentages)
+
+    def test_ended_login_prevents_provider_access_even_with_stale_fields(self):
+        from unittest.mock import mock_open
+        data = {"claudeAiOauth": {"loginEnded": True, "accessToken": "synthetic", "expiresAt": 0}}
+        with patch("builtins.open", mock_open(read_data=json.dumps(data))), patch.object(c, "request") as fetch:
+            with self.assertRaises(c.FetchError) as raised:
+                c.collect_claude_v1(precise=True)
+            self.assertEqual(raised.exception.code, "login_ended")
+            fetch.assert_not_called()
 
     def test_new_adapter_routes_all_operations_without_changing_old_versions(self):
         from unittest.mock import Mock

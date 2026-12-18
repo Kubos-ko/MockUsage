@@ -12,15 +12,15 @@ UsageStore runs on the main actor, owns independent source states and a timer in
 
 `RUNTIME_ADAPTERS` maps exact versions to stable adapter IDs. `ADAPTERS` supplies `collect()`, `models(client_version)` and `redeem(intent)`. Existing bindings must not be silently repointed when introducing a new API implementation. `READ_ONLY_FALLBACKS` handles unknown versions. `UNSUPPORTED_RUNTIMES` records proven incompatibilities with reasons.
 
-Current implementations are CodexWhamV1Adapter and ClaudeOAuthV1Adapter. Common transport and reset safeguards are shared; modifications require the full regression suite. OAuth usage endpoints are private provider interfaces and may evolve independently of runtime releases.
+CodexWhamV1Adapter and ClaudeOAuthV1Adapter retain the original protocol. ClaudeOAuthV2Adapter adds precise percentages and a fallback for session and weekly entries in the consolidated limits array. It shares the authentication, catalog and guarded reset protocol with v1. Common transport and reset safeguards are shared; modifications require the full regression suite. OAuth usage endpoints are private provider interfaces and may evolve independently of runtime releases.
 
 ## Widget path
 
 The host writes owner-only normalized snapshots to the widget extension's sandbox at `~/Library/Containers/local.mockusage.app.widget/Data/Library/Application Support/MockUsage/widget-usage.json`. Widget code reads relative to its own sandbox home. No App Group is required for this tested local unsandboxed-host setup.
 
-WidgetKit uses AppIntentConfiguration, a WidgetConfigurationIntent and an EntityQuery backed only by that snapshot. Family-dependent parameter summaries expose 1/2/3 selection slots. The shared DisplaySelection policy preserves chosen order, removes duplicates, respects capacity and never replaces a missing explicit selection with another account. Old all-empty configurations use automatic selection. The renderer limits rows and provides a dense three-account layout.
+WidgetKit uses AppIntentConfiguration, a WidgetConfigurationIntent and a DynamicOptionsProvider with scalar IDs backed only by that snapshot. Family-dependent parameter summaries expose 1/2/3 selection slots. WidgetAccount.resolve preserves chosen order, removes duplicates, respects capacity and never replaces a missing explicit selection with another account. Old all-empty configurations use automatic selection. The renderer limits rows and provides a dense three-account layout.
 
-Host refreshes request timeline reloads; WidgetKit schedules delivery. Future entries mark stale data even if the host stops. A minimal widget-read receipt records read time and account count for local diagnosis.
+The host checks local registration at launch and at most once per 15 minutes while running. If the embedded extension is absent from the registration list, the host registers its own bundle with PlugInKit. Changed snapshots trigger a debounced timeline reload. WidgetKit schedules delivery. Future entries mark stale data at the earlier of window expiry and the freshness deadline. A minimal widget-read receipt records read time and account count for local diagnosis.
 
 ## Storage
 

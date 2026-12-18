@@ -99,7 +99,7 @@ struct AccountCard: View {
                         .usageFont(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Label(account.state.isLive ? "Connected" : account.state.nextRefresh != nil ? "Cached / retrying" : "Offline / cached",
+                Label(account.state.isLive ? "Connected" : account.state.widgetIssue?.title ?? "Waiting",
                       systemImage: account.state.isLive ? "checkmark.circle.fill" : "exclamationmark.circle")
                     .usageFont(.caption).foregroundStyle(account.state.isLive ? accent : .secondary)
             }
@@ -172,7 +172,7 @@ struct AccountCard: View {
                 }
                 ForEach(snapshot.warnings, id: \.self) { Text($0).usageFont(.caption).foregroundStyle(.orange) }
                 HStack {
-                    Text("Measured \(snapshot.capturedDate.formatted(date: .omitted, time: .shortened))")
+                    Text("Measured \(snapshot.capturedDate.formatted(date: account.state.isLive ? .omitted : .abbreviated, time: .shortened))")
                         .help(snapshot.capturedDate.formatted(date: .complete, time: .standard))
                     Spacer()
                     Link("Usage dashboard ↗", destination: account.provider.dashboard)

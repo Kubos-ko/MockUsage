@@ -60,6 +60,21 @@ final class RuntimeTransitionTests: XCTestCase {
         XCTAssertEqual(store.states[source.id]?.isLive, true)
         XCTAssertNil(store.states[source.id]?.retryNotBefore)
 
+        let selected = try XCTUnwrap(store.widgetAccounts.first?.id)
+        try scenario("login_ended")
+        store.states[source.id]?.lastAttempt = nil
+        await store.refresh(source)
+        XCTAssertEqual(store.widgetAccounts.first?.issue, .signIn)
+        XCTAssertNil(store.widgetAccounts.first?.snapshot)
+        XCTAssertNil(store.states[source.id]?.snapshot)
+        try scenario()
+        store.states[source.id]?.lastAttempt = nil
+        store.states[source.id]?.nextRefresh = .distantPast
+        await store.refreshDue()
+        XCTAssertEqual(store.widgetAccounts.first?.id, selected)
+        XCTAssertTrue(store.widgetAccounts.first?.isLive == true)
+        XCTAssertNil(store.widgetAccounts.first?.issue)
+
         var manual = source
         manual.interval = 0
         store.configuration.sources = [manual]
@@ -90,15 +105,19 @@ final class RuntimeTransitionTests: XCTestCase {
             let connection = [executable.path, "offline-simulation", source.container, provider.rawValue].joined(separator: "|")
             store.modelCatalogs[source.id] = ModelCatalogRecord(connectionKey: connection, attemptedAt: 100, catalog: nil, error: nil)
             let knownVersion = provider == .gptmock ? "2026.11.16" : "2.1.325"
+            let updatedVersion = provider == .gptmock ? "2026.12.12" : "2.1.352"
             var originalAccount: AccountGroup?
             var originalGrant: ResetGrant?
-            for (version, status) in [(knownVersion, "verified"), ("2099.1.1", "unverified"), ("2099.1.2", "unsupported"), (knownVersion, "verified")] {
+            for (version, status) in [(knownVersion, "verified"), (updatedVersion, "verified"), ("2099.1.1", "unverified"), ("2099.1.2", "unsupported"), (knownVersion, "verified")] {
                 try JSONSerialization.data(withJSONObject: ["version": version, "status": status]).write(to: root.appendingPathComponent("scenario.json"))
                 store.states[source.id]?.lastAttempt = nil
                 await store.refresh(source)
                 let state = try XCTUnwrap(store.states[source.id])
                 XCTAssertEqual(state.runtime?.providerVersion, version)
                 XCTAssertEqual(state.runtime?.status.rawValue, status)
+                if version == updatedVersion {
+                    XCTAssertEqual(state.runtime?.adapterID, provider == .gptmock ? "codex-wham-v1" : "claude-oauth-v2")
+                }
                 XCTAssertEqual(state.runtime?.resetSupported, status == "verified")
                 XCTAssertEqual(store.modelCatalogs[source.id]?.attemptedAt, 100, "An upgrade must not automatically check models")
                 if status == "verified" {
@@ -129,7 +148,7 @@ final class RuntimeTransitionTests: XCTestCase {
             let calls = try String(contentsOf: root.appendingPathComponent("calls.jsonl"), encoding: .utf8)
             XCTAssertFalse(calls.contains("--confirmed-reset"))
             XCTAssertFalse(calls.contains("--models"))
-            XCTAssertEqual(calls.split(separator: "\n").count, 4)
+            XCTAssertEqual(calls.split(separator: "\n").count, 5)
             XCTAssertNil(store.storageError)
         }
     }

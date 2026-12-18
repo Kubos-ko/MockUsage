@@ -4,8 +4,13 @@ Mock Usage connects with `docker --context <context> exec -i <container> python3
 
 | Provider | Validated runtime versions | Adapter | Image requirement |
 | --- | --- | --- | --- |
-| GPTMock | Python package `gptmock` 2026.9.29 and 2026.11.16 | `codex-wham-v1` | Python 3 with the GPTMock package importable and an authenticated GPTMock home |
+| GPTMock | Python package `gptmock` 2026.9.29, 2026.11.16 and 2026.12.12 | `codex-wham-v1` | Python 3 with the GPTMock package importable and an authenticated GPTMock home |
 | Claude Code | CLI 2.1.325 | `claude-oauth-v1` | Python 3 plus `claude` on PATH, authenticated for the Docker exec user |
+| Claude Code | CLI 2.1.352 | `claude-oauth-v2` | Same requirements, with support for precise and consolidated limits |
+
+The [tested GPTMock revision](https://github.com/rapidrabbit76/GPTMock/commit/6b6927a3dde505b5b09b7ad8b2eb080c00f1e1ec) lists GPT-6.1 Sol and Terra, GPT-6.2 Astra and Sol, and GPT-6.3 Astra. Actual account access can differ. The [Claude Code release notes](https://github.com/anthropics/claude-code/releases/tag/v2.1.352) describe login renewal fixes. A completed sign-out still requires an interactive login in the correct container.
+
+For persistent monitors, set `restart: unless-stopped` on the long-running service in Compose. A manually stopped service stays stopped. Start Docker Desktop first. Keep each authenticated home on its own persistent volume and pin the tested runtime when rebuilding. Mock Usage does not start Docker or containers automatically.
 
 Any locally built image satisfying this contract may work; this app does not bundle container images. Upstream distribution links are listed below. Tags such as `gptmock:local` are examples, not version detection. GPTMock's package metadata and `claude --version` are the source of truth. Image tags/digests are not substituted for runtime versions.
 

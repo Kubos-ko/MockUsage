@@ -1,5 +1,11 @@
 # Local widget validation
 
+## 0.10.0 (18 December 2026)
+
+With Docker stopped, the existing installation retained old readings and the extension was missing from PlugInKit. The updated build was installed after restoring Docker and signing back in. The large widget timeline received three live accounts, then received newer readings on the next automatic poll. All three family layouts were rendered separately with synthetic data. Tests cover missing selections, expiry, sign-out, offline retry, runtime upgrades and rollback. No live reset or model inference was used.
+
+## 0.9.0
+
 Validated on 18 November 2026 with the locally installed, ad-hoc signed 0.9.0 build.
 
 The previous entity-backed parameters were retained by the editor but failed during timeline resolution with an App Intents entity-registration error. Labeled scalar account IDs now reach the timeline provider without depending on that entity registry.

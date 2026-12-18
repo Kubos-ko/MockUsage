@@ -1,13 +1,74 @@
 import Foundation
 import CryptoKit
 
+public enum WidgetIssue: String, Codable {
+    case docker, stopped, signIn, denied, unsupported, rateLimited, offline, missing
+
+    public var title: String {
+        switch self {
+        case .docker: return "Start Docker"
+        case .stopped: return "Start container"
+        case .signIn: return "Sign in again"
+        case .denied: return "Access denied"
+        case .unsupported: return "Unsupported version"
+        case .rateLimited: return "Rate limited"
+        case .offline: return "Offline"
+        case .missing: return "Check Sources"
+        }
+    }
+
+    public static func forCollector(_ code: String?) -> WidgetIssue {
+        switch code {
+        case "http_401", "missing_credentials", "credentials_expired", "login_ended",
+             "missing_credentials_or_runtime": return .signIn
+        case "http_403": return .denied
+        case "unsupported_runtime": return .unsupported
+        case "http_429": return .rateLimited
+        default: return .offline
+        }
+    }
+}
+
 public struct WidgetAccount: Codable, Identifiable {
     public var id: String
     public var name: String
-    public var snapshot: UsageSnapshot
+    public var snapshot: UsageSnapshot?
     public var isLive: Bool
-    public init(id: String, name: String, snapshot: UsageSnapshot, isLive: Bool) {
-        self.id = id; self.name = name; self.snapshot = snapshot.withoutLiveResets(); self.isLive = isLive
+    public var issue: WidgetIssue?
+    public init(id: String, name: String, snapshot: UsageSnapshot?, isLive: Bool, issue: WidgetIssue? = nil) {
+        self.id = id; self.name = name
+        self.snapshot = snapshot?.withoutLiveResets()
+        self.isLive = isLive && snapshot != nil
+        self.issue = issue
+    }
+
+    public var window: UsageWindow? {
+        snapshot?.windows.max { $0.usedPercent < $1.usedPercent }
+    }
+
+    public func fresh(at date: Date) -> Bool {
+        guard isLive, let snapshot else { return false }
+        let age = date.timeIntervalSince(snapshot.capturedDate)
+        return age >= 0 && age < 900 && (window?.resetDate.map { $0 > date } ?? true)
+    }
+
+    public func transitions(after date: Date) -> [Date] {
+        guard fresh(at: date), let snapshot else { return [] }
+        let expiry = snapshot.capturedDate.addingTimeInterval(900)
+        return [min(expiry, window?.resetDate ?? expiry)]
+    }
+
+    /// Keep a missing selection in its slot. Never associate another login with its old quotas.
+    public static func resolve(_ available: [WidgetAccount], slots: [String?], limit: Int) -> [WidgetAccount] {
+        let selected = slots.prefix(limit).compactMap { $0 }.filter { $0 != "__automatic__" }
+        guard !selected.isEmpty else { return Array(available.prefix(limit)) }
+        var seen = Set<String>()
+        return selected.filter { seen.insert($0).inserted }.map { id in
+            if let match = available.first(where: { $0.id == id }) { return match }
+            let provider = Provider.allCases.first { id.hasPrefix($0.rawValue + ":") }
+            return WidgetAccount(id: id, name: provider?.title ?? "Selected account",
+                                 snapshot: nil, isLive: false, issue: .missing)
+        }
     }
 }
 
@@ -48,7 +109,7 @@ public enum WidgetSnapshotFile {
         let digest = SHA256.hash(data: encoded).map { String(format: "%02x", $0) }.joined()
         let receipt: [String: Double] = ["readAt": Date().timeIntervalSince1970, "capacity": Double(capacity),
             "selectedSlots": Double(selected.count), "accountCount": Double(accounts.count),
-            "latestCapturedAt": accounts.map { $0.snapshot.capturedAt }.max() ?? 0,
+            "latestCapturedAt": accounts.compactMap { $0.snapshot?.capturedAt }.max() ?? 0,
             "liveAccounts": Double(accounts.filter { $0.isLive }.count)]
         let folder = url.deletingLastPathComponent()
         let path = folder.appendingPathComponent("widget-timeline-history.json")
@@ -69,11 +130,17 @@ public enum WidgetSnapshotFile {
             }
         }
     }
-    public static func write(_ accounts: [WidgetAccount]) throws {
+    @discardableResult
+    public static func write(_ accounts: [WidgetAccount], to url: URL = url) throws -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try encoder.encode(accounts)
+        guard (try? Data(contentsOf: url)) != data else { return false }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        try JSONEncoder().encode(accounts).write(to: url, options: .atomic)
+        try data.write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        return true
     }
 }
 
