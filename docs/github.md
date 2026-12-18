@@ -13,6 +13,8 @@ The published code and PNG previews use synthetic data. Private runtime files an
 - **Dependabot:** opens weekly update pull requests for pinned GitHub Actions.
 - **Draft release:** manually dispatch with an existing version tag (for example `v0.9.1`). It verifies the version, audits, tests, builds and creates a draft GitHub Release. Review the draft before publishing it. It never enables automatic updates on users' Macs.
 
+The release build explicitly targets both arm64 and x86_64. The build script checks both executables with `lipo` after signing and fails before packaging if either architecture is missing.
+
 Actions are pinned to commit hashes, use minimal permissions and do not receive provider credentials. Untrusted pull requests do not publish releases. Local reset tests are synthetic: CI has no Docker sessions or real reset credentials.
 
 On a pull request, Validate checks out the submitted head SHA with full history. This keeps the temporary GitHub test merge and its generated author out of the audit without allowing personal addresses in real commits. The branch must be current with main before merging. CodeQL still analyzes the proposed merge. After merging, Validate checks the resulting main history again.

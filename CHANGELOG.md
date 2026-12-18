@@ -4,6 +4,7 @@
 
 - Restore missing widget registration on local installations and combine reload requests from simultaneous reads.
 - Keep polling after a source is edited during a failed read. A late response cannot clear a newer request.
+- Build both Apple silicon and Intel slices on all release runners. Verify the app and widget before packaging.
 - Preserve unavailable selections, date cached readings and stop countdowns when a window expires.
 - Distinguish an unreachable Docker engine, stopped or missing containers, and ended Claude sessions. Discard readings and reset inventory when sign-in is lost.
 - Validate GPTMock 2026.12.12 and Claude Code 2.1.352. The new Claude adapter reads precise usage and consolidated quota windows. Previous version bindings remain available.
