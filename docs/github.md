@@ -13,7 +13,7 @@ The published code and PNG previews use synthetic data. Private runtime files an
 - **Dependabot:** checks pinned GitHub Actions weekly. CodeQL initialization and analysis are grouped so both steps stay on the same commit.
 - **Draft release:** manually dispatch with an existing version tag (for example `v0.9.1`). It verifies the version, audits, tests, builds and creates a draft GitHub Release. Review the draft before publishing it. It never enables automatic updates on users' Macs.
 
-Validate, Draft release and Swift CodeQL use the standard [macOS 15 Apple silicon runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md) with Xcode 16.4. The JavaScript actions use Node.js 24. When updating a pin, check the action's runtime and keep the two CodeQL pins identical.
+Validate, Draft release and Swift CodeQL use the standard [macOS 26 Apple silicon runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md) with Xcode 26.6. The JavaScript actions use Node.js 24. When updating a pin, check the action's runtime and keep the two CodeQL pins identical.
 
 Swift tests run natively on Apple silicon. Validate and Draft release both run `scripts/build.sh`, which cross-compiles the release for Intel (`x86_64`) and Apple silicon (`arm64`). After signing, the script checks both the app and the embedded widget with `lipo` and fails before packaging if either slice is missing. This checks Intel binary coverage. A native Intel runtime test still requires an Intel Mac. The minimum deployment target remains macOS 14.
 
