@@ -1,8 +1,31 @@
+import Combine
 import XCTest
 import UsageCore
 @testable import MockUsage
 
 final class RuntimeTransitionTests: XCTestCase {
+    @MainActor
+    func testEditingSourceDuringFailedReadDoesNotBlockLaterRefreshes() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = UsageStore(directory: root)
+        let source = Source(name: "Original", container: "simulation-only", provider: .claude)
+        store.configuration.sources = [source]
+        store.configuration.dockerPath = root.appendingPathComponent("absent-docker").path
+        // Change just the label as the request starts, without a timing-dependent sleep.
+        let change = store.$states.first { $0[source.id]?.isLoading == true }.sink { _ in
+            store.configuration.sources[0].name = "Edited"
+        }
+        defer { change.cancel() }
+        await store.refresh(source)
+        XCTAssertEqual(store.configuration.sources[0].name, "Edited")
+        XCTAssertEqual(store.states[source.id]?.isLoading, false)
+        XCTAssertNil(store.states[source.id]?.error, "A discarded request must not publish an error")
+        store.states[source.id]?.lastAttempt = nil
+        await store.refresh(store.configuration.sources[0])
+        XCTAssertEqual(store.states[source.id]?.failures, 1, "The edited source can be polled again")
+    }
+
     @MainActor
     func testOfflineSourceAutomaticallyReconnectsAndHonorsProviderWait() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

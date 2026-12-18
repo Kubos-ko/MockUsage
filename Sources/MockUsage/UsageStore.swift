@@ -11,7 +11,8 @@ struct SourceState {
     var runtime: ProviderRuntime?
     var snapshot: UsageSnapshot?
     var error: String?
-    var isLoading = false
+    var refreshID: UUID?
+    var isLoading: Bool { refreshID != nil }
     var isLive = false
     var failures = 0
     var nextRefresh: Date?
@@ -231,18 +232,27 @@ final class UsageStore: ObservableObject {
     func effectiveInterval(_ source: Source) -> Int { source.interval < 0 ? configuration.interval : source.interval }
 
     func refresh(_ source: Source) async {
-        guard !resetInProgress, !(states[source.id]?.isLoading ?? false), source.enabled else { return }
+        guard !resetInProgress, !(states[source.id]?.isLoading ?? false),
+              source.enabled, configuration.sources.contains(source) else { return }
         // Provider Retry-After applies to automatic and manual refresh alike.
         if let deadline = states[source.id]?.retryNotBefore, deadline > Date() { return }
         // Manual clicks also respect a short cooldown; never create overlapping probes.
         if let last = states[source.id]?.lastAttempt, Date().timeIntervalSince(last) < 20 { return }
-        states[source.id, default: SourceState()].isLoading = true
-        states[source.id, default: SourceState()].lastAttempt = Date()
         let capturedConfig = configuration
-        do {
-            let response = try await DockerBridge.collect(source: source, configuration: capturedConfig)
-            guard configuration.sources.contains(source), configuration.dockerContext == capturedConfig.dockerContext,
-                  configuration.dockerPath == capturedConfig.dockerPath else { states[source.id]?.isLoading = false; return }
+        let refreshID = UUID()
+        states[source.id, default: SourceState()].lastAttempt = Date()
+        states[source.id]?.refreshID = refreshID
+        let result: Result<CollectorResponse, Error>
+        do { result = .success(try await DockerBridge.collect(source: source, configuration: capturedConfig)) }
+        catch { result = .failure(error) }
+        // An edit can invalidate a read or start a replacement before the first read finishes.
+        // Release only this request's slot, even if its result must be discarded.
+        guard states[source.id]?.refreshID == refreshID else { return }
+        states[source.id]?.refreshID = nil
+        guard configuration.sources.contains(source), configuration.dockerContext == capturedConfig.dockerContext,
+              configuration.dockerPath == capturedConfig.dockerPath else { return }
+        switch result {
+        case .success(let response):
             let detectedRuntime = response.snapshot?.runtime ?? response.runtime
             let oldRuntime = states[source.id]?.runtime ?? states[source.id]?.snapshot?.runtime
             if let detectedRuntime {
@@ -269,9 +279,7 @@ final class UsageStore: ObservableObject {
                 fail(source, message: Self.message(for: response.error), retryAfter: response.retryAfter,
                      issue: .forCollector(response.error))
             }
-        } catch {
-            guard configuration.sources.contains(source), configuration.dockerContext == capturedConfig.dockerContext,
-                  configuration.dockerPath == capturedConfig.dockerPath else { return }
+        case .failure(let error):
             let issue: WidgetIssue
             switch error as? BridgeError {
             case .engineUnavailable: issue = .docker
@@ -349,7 +357,7 @@ final class UsageStore: ObservableObject {
         state.widgetIssue = issue
         let clear = issue == .signIn || issue == .denied
         if clear { modelCatalogs[source.id]?.catalog = nil; modelCatalogs[source.id]?.error = "Account authentication is unavailable."; persistModelCatalogs() }
-        state.failures += 1; state.isLoading = false; state.isLive = false; state.error = message
+        state.failures += 1; state.isLive = false; state.error = message
         state.snapshot = clear ? nil : state.snapshot?.withoutLiveResets()
         state.retryNotBefore = retryAfter.flatMap { $0 > 0 ? Date().addingTimeInterval(Double($0)) : nil }
         state.nextRefresh = effectiveInterval(source) > 0 ? Date().addingTimeInterval(
