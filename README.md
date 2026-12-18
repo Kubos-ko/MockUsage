@@ -6,6 +6,8 @@ A native macOS dashboard, menu bar app and configurable desktop widget for usage
 
 **Version 0.10.0, build 15.** macOS 14 or later. This is an independent local utility, not an official OpenAI or Anthropic app. It reads account usage rather than estimating it from token counts.
 
+<a href="docs/images/menu-bar.png"><img src="docs/images/menu-bar.png" width="240" alt="Mock Usage in the menu bar, with three demo accounts"></a>
+
 ## Features
 
 - Account-level quota windows, model-specific limits, remaining allowance and reset times.
@@ -105,15 +107,28 @@ Local widgets use the extension's own sandbox snapshot directory without App Gro
 
 ## UI previews
 
-The following native UI previews use synthetic accounts and invented usage. See [preview generation](docs/images/README.md).
+These native previews use numbered demo accounts and sample usage. Select an image for the full-resolution PNG. [How the previews are generated](docs/images/README.md)
 
-![Overview](docs/images/overview.png)
+### Desktop widgets
 
-![Menu bar](docs/images/menu-bar.png)
+<a href="docs/images/widget-small.png"><img src="docs/images/widget-small.png" width="180" alt="Small widget with one account"></a>
+<a href="docs/images/widget-medium.png"><img src="docs/images/widget-medium.png" width="380" alt="Medium widget with two accounts"></a>
 
-![Small widget](docs/images/widget-small.png)
-![Medium widget](docs/images/widget-medium.png)
-![Large widget](docs/images/widget-large.png)
-![Large widget in light appearance](docs/images/widget-large-light.png)
+<a href="docs/images/widget-large.png"><img src="docs/images/widget-large.png" width="380" alt="Large widget with three accounts in dark mode"></a>
+<a href="docs/images/widget-large-light.png"><img src="docs/images/widget-large-light.png" width="380" alt="The same three accounts in light mode"></a>
 
-![Settings](docs/images/settings.png)
+### Overview
+
+<a href="docs/images/overview.png"><img src="docs/images/overview.png" width="580" alt="Quota windows, credits, extra usage and saved reset counts"></a>
+
+<details>
+<summary>Sources and container compatibility</summary>
+
+<a href="docs/images/sources.png"><img src="docs/images/sources.png" width="580" alt="Sources with detected runtime versions and compatibility"></a>
+</details>
+
+<details>
+<summary>Settings and menu bar selection</summary>
+
+<a href="docs/images/settings.png"><img src="docs/images/settings.png" width="580" alt="Menu bar account selection, appearance and refresh settings"></a>
+</details>

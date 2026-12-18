@@ -2,9 +2,11 @@ import AppKit
 import SwiftUI
 import WidgetKit
 
-/// Render the actual SwiftUI views with synthetic data; never start polling.
+/// Render the native views with synthetic data and no polling.
 @main
 struct PreviewExport {
+    static let scale: CGFloat = 3
+
     @MainActor static func main() throws {
         let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -12,50 +14,102 @@ struct PreviewExport {
         NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = UsageStore(directory: directory)
+        store.configuration = Configuration()
         store.configuration.appearance = "dark"
         let now = Date().timeIntervalSince1970
         for (index, provider) in [Provider.gptmock, .claude, .claude].enumerated() {
-            let source = Source(name: ["GPTMock · Personal", "Claude · Workspace A", "Claude · Workspace B"][index],
+            let source = Source(name: ["GPTMock · 01", "Claude · 02", "Claude · 03"][index],
                                 container: "demo-source-\(index + 1)", provider: provider)
             store.configuration.sources.append(source)
-            let json: [String: Any] = ["provider": provider.rawValue, "accountKey": "demo-\(index)",
-                "plan": "Demo plan", "capturedAt": now,
-                "windows": [["id": "weekly", "title": "Weekly window", "scope": "All models", "usedPercent": [42, 67, 23][index], "resetsAt": now + 7200]],
-                "resets": ["state": "unavailable", "message": "Demo data — resets are disabled", "items": []],
-                "offers": [], "models": [], "warnings": []]
-            let snapshot = try JSONDecoder().decode(UsageSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+            let short = UsageWindow(id: "session", title: "5-hour window", scope: "All models",
+                                    usedPercent: [42, 67, 12][index], resetsAt: now + [8310, 2910, 5310][index])
+            let weekly = UsageWindow(id: "weekly", title: "Weekly window", scope: "All models",
+                                     usedPercent: [23, 51, 34.5][index], resetsAt: now + [224000, 112000, 379000][index])
+            let runtime = ProviderRuntime(providerVersion: index == 0 ? "2026.12.12" : "2.1.352",
+                adapterID: index == 0 ? "codex-wham-v1" : "claude-oauth-v2", protocolVersion: 1,
+                resetSupported: false, compatibility: "This runtime is validated with the selected adapter. Live schema and reset eligibility checks still apply.",
+                compatibilityStatus: "verified")
+            let extras: [ExtraUsage?] = [
+                ExtraUsage(title: "Codex credits", enabled: true, balance: 500, unit: "credits"),
+                ExtraUsage(title: "Extra usage · monthly", enabled: true, used: 12, limit: 50, unit: "USD"),
+                nil
+            ]
+            let grant = ResetGrant(id: "demo", title: "Full reset", scope: "All models", count: index,
+                                   expiresAt: now + 604800, usableNow: false, canReview: false)
+            let snapshot = UsageSnapshot(runtime: runtime, provider: provider, accountKey: "demo-\(index)",
+                plan: "Demo plan", capturedAt: now, windows: index == 2 ? [weekly] : [short, weekly],
+                extra: extras[index], resets: ResetInventory(state: "available", message: "Demo only", items: [grant]),
+                offers: [], models: [], warnings: [])
             store.states[source.id] = SourceState(snapshot: snapshot, isLive: true)
         }
-        try render(MainView(compact: false, tab: "overview").environmentObject(store), size: .init(width: 620, height: 800), name: "overview", output: output)
         store.configuration.menuAccountIDs = store.accounts.map(\.id)
-        try render(MainView(compact: false, tab: "settings").environmentObject(store), size: .init(width: 680, height: 900), name: "settings", output: output)
-        let accounts = store.accounts.map { WidgetAccount(id: $0.id, name: $0.name, snapshot: $0.state.snapshot!, isLive: true) }
+        for (tab, height) in [("overview", 900), ("sources", 1005), ("settings", 915)] {
+            try render(MainView(compact: false, tab: tab).environmentObject(store),
+                       size: NSSize(width: 580, height: height), name: tab, output: output)
+        }
+        let accounts = store.widgetAccounts
         for (name, family, size, count) in [("widget-small", WidgetFamily.systemSmall, NSSize(width: 180, height: 180), 1),
             ("widget-medium", .systemMedium, NSSize(width: 380, height: 180), 2),
             ("widget-large", .systemLarge, NSSize(width: 380, height: 380), 3)] {
             let view = UsageWidgetView(family: family, entry: UsageEntry(date: .now, accounts: Array(accounts.prefix(count))))
-                .padding(16)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             try render(view, size: size, name: name, output: output)
             if family == .systemLarge {
                 try render(view, size: size, name: "widget-large-light", output: output, scheme: .light)
             }
         }
         let menu = HStack(spacing: 6) {
-            Image(nsImage: previewMeters([(42, .systemMint), (67, .systemOrange), (23, .systemOrange)]))
+            Image(nsImage: previewMeters(store.accounts.map {
+                ($0.state.snapshot?.mostUsed, $0.provider == .gptmock ? .systemMint : .systemOrange)
+            }))
             Text(store.menuTitle).font(.system(size: 13)).monospacedDigit()
-        }.padding(12)
-        try render(menu, size: .init(width: 280, height: 48), name: "menu-bar", output: output)
+        }.frame(width: 240, height: 42).background(Color(nsColor: .windowBackgroundColor))
+        try render(menu, size: .init(width: 240, height: 42), name: "menu-bar", output: output)
     }
 
     @MainActor static func render<V: View>(_ view: V, size: NSSize, name: String, output: URL, scheme: ColorScheme = .dark) throws {
         NSApplication.shared.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
-        let host = NSHostingView(rootView: view.environment(\.colorScheme, scheme)
-            .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
-        host.frame = NSRect(origin: .zero, size: size)
-        host.layoutSubtreeIfNeeded()
-        // Keep the native backing resolution; do not enlarge a rasterized view.
-        let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let content = view.frame(width: size.width, height: size.height)
+            .environment(\.colorScheme, scheme)
+            .environment(\.controlActiveState, .key)
+            .environment(\.displayScale, scale)
+            .environment(\.locale, Locale(identifier: "en_US"))
+        let bitmap: NSBitmapImageRep
+        if name.hasPrefix("widget-") || name == "menu-bar" {
+            let renderer = ImageRenderer(content: content)
+            renderer.scale = scale
+            bitmap = NSBitmapImageRep(cgImage: renderer.cgImage!)
+        } else {
+            // Native controls and scroll views require an AppKit drawing surface.
+            let surface = PreviewWindow(contentRect: NSRect(origin: .zero, size: size),
+                                        styleMask: .borderless, backing: .buffered, defer: false)
+            let host = NSHostingView(rootView: content)
+            surface.contentView = host
+            host.frame = NSRect(origin: .zero, size: size)
+            host.layoutSubtreeIfNeeded()
+            prepare(host.layer)
+            bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
+                pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            bitmap.size = size
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            surface.contentView = nil
+        }
+        precondition(bitmap.pixelsWide == Int(size.width * scale) && bitmap.pixelsHigh == Int(size.height * scale))
         try bitmap.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent("\(name).png"))
     }
+
+    // Let symbol images keep their native content. Draw text and shapes at the target scale.
+    @MainActor static func prepare(_ layer: CALayer?) {
+        guard let layer else { return }
+        if layer.contents == nil {
+            layer.contentsScale = scale
+            layer.rasterizationScale = scale
+        }
+        for child in layer.sublayers ?? [] { prepare(child) }
+    }
+}
+
+private final class PreviewWindow: NSWindow {
+    override var backingScaleFactor: CGFloat { PreviewExport.scale }
 }

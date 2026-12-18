@@ -1,11 +1,18 @@
 # Public UI previews
 
-These PNGs render the actual native application and widget view code with synthetic accounts and invented usage values. They are illustrative previews, not captures of live accounts. No real organization name, email, account identifier, credential, desktop background or unrelated application is present. The settings preview identifies its standalone renderer as a development build.
+These PNGs render the native application and widget views with numbered demo accounts and invented usage values. They contain no live account information, organization names, credentials or desktop captures.
 
-- `overview.png`: main dashboard.
-- `settings.png`: menu account selection, appearance and refresh settings.
-- `menu-bar.png`: production meter drawing and percentage formatting on a neutral background.
-- `widget-small.png`, `widget-medium.png`, `widget-large.png`: one, two and three accounts.
+| Preview | PNG dimensions |
+| --- | --- |
+| [Overview](overview.png) | 1740 × 2700 |
+| [Sources](sources.png) | 1740 × 3015 |
+| [Settings](settings.png) | 1740 × 2745 |
+| [Menu bar](menu-bar.png) | 720 × 126 |
+| [Small widget](widget-small.png) | 540 × 540 |
+| [Medium widget](widget-medium.png) | 1140 × 540 |
+| [Large widget, dark](widget-large.png) and [light](widget-large-light.png) | 1140 × 1140 |
+
+Each PNG is drawn at three pixels per point. A hidden AppKit window renders native controls and text at the export scale. SwiftUI renders the widgets and menu bar directly. Settings reads the version and build from `project.yml` through the preview executable's embedded information property list.
 
 Regenerate on macOS with Xcode installed:
 
