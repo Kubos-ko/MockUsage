@@ -5,3 +5,8 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # CodeQL requires init and analyze to use the exact same version.
+    groups:
+      codeql:
+        patterns:
+          - "github/codeql-action/*"

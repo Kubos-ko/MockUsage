@@ -18,7 +18,7 @@ codesign --force --sign - --options runtime --entitlements Config/Widget.entitle
   "$mock_stage/MockUsage.app/Contents/PlugIns/MockUsageWidget.appex"
 codesign --force --sign - --options runtime --entitlements Config/App.entitlements "$mock_stage/MockUsage.app"
 codesign --verify --deep --strict "$mock_stage/MockUsage.app"
-# The archive is advertised as universal even when CI runs on an Intel Mac.
+# Both executables must be universal regardless of the build machine.
 for binary in MacOS/MockUsage PlugIns/MockUsageWidget.appex/Contents/MacOS/MockUsageWidget; do
   architectures=$(lipo -archs "$mock_stage/MockUsage.app/Contents/$binary")
   echo "$binary architectures: $architectures"

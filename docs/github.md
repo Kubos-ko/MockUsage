@@ -9,11 +9,13 @@ The published code and PNG previews use synthetic data. Private runtime files an
 ## Workflows
 
 - **Validate:** audits tracked content and history, runs offline Python/Swift tests, builds the host and widget, scans the signed bundle, and uploads an installable ZIP plus SHA-256 checksum for seven days.
-- **CodeQL:** scans Python and Swift on pushes and pull requests to main, and weekly. Swift uses the standard Intel macOS 15 runner with Xcode 16.4 because CodeQL traced builds do not support macOS/Xcode 27. This toolchain selection is separate from the minimum supported macOS version of the app.
-- **Dependabot:** opens weekly update pull requests for pinned GitHub Actions.
+- **CodeQL:** scans Python on Linux and Swift on Apple silicon on pushes and pull requests to main, and weekly. The Swift job traces a native Debug build of the app and widget.
+- **Dependabot:** checks pinned GitHub Actions weekly. CodeQL initialization and analysis are grouped so both steps stay on the same commit.
 - **Draft release:** manually dispatch with an existing version tag (for example `v0.9.1`). It verifies the version, audits, tests, builds and creates a draft GitHub Release. Review the draft before publishing it. It never enables automatic updates on users' Macs.
 
-The release build explicitly targets both arm64 and x86_64. The build script checks both executables with `lipo` after signing and fails before packaging if either architecture is missing.
+Validate, Draft release and Swift CodeQL use the standard [macOS 15 Apple silicon runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md) with Xcode 16.4. The JavaScript actions use Node.js 24. When updating a pin, check the action's runtime and keep the two CodeQL pins identical.
+
+Swift tests run natively on Apple silicon. Validate and Draft release both run `scripts/build.sh`, which cross-compiles the release for Intel (`x86_64`) and Apple silicon (`arm64`). After signing, the script checks both the app and the embedded widget with `lipo` and fails before packaging if either slice is missing. This checks Intel binary coverage. A native Intel runtime test still requires an Intel Mac. The minimum deployment target remains macOS 14.
 
 Actions are pinned to commit hashes, use minimal permissions and do not receive provider credentials. Untrusted pull requests do not publish releases. Local reset tests are synthetic: CI has no Docker sessions or real reset credentials.
 
