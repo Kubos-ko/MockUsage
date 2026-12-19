@@ -10,7 +10,7 @@ The published code and PNG previews use synthetic data. Private runtime files an
 
 The **Enable auto-merge** workflow requests native GitHub auto-merge for non-draft pull requests to `main` opened or updated by the repository owner from a branch in this repository. The owner must also be the PR author. Forks, Dependabot and other authors are excluded. Keep work in draft until it is ready to merge. Use **Disable auto-merge** to stop a pending merge. A new owner push, reopening the PR or marking it ready can enable it again.
 
-The job uses the temporary GitHub Actions token and checks out no code. It targets the event's head SHA and uses a merge commit to retain original authors and commit IDs. It has no branch protection bypass. Publishing releases remains a separate manual operation.
+The job uses the temporary GitHub Actions token and checks out no code. It targets the event's head SHA and uses a merge commit to retain original authors and commit IDs. It has no branch protection bypass.
 
 The repository must have **Allow auto-merge** enabled. The active `main` ruleset requires a pull request, a current branch, successful `tests`, `Analyze (python)`, `Analyze (swift)` and the aggregate `CodeQL` result from GitHub Code Security. A successful analysis job alone does not ensure the scan passed. No approving review is required. Force pushes and branch deletion remain blocked.
 
@@ -19,15 +19,24 @@ The repository must have **Allow auto-merge** enabled. The active `main` ruleset
 - **Validate:** audits tracked content and history, runs offline Python/Swift tests, builds the host and widget, scans the signed bundle, and uploads an installable ZIP plus SHA-256 checksum for seven days.
 - **CodeQL:** scans Python on Linux and Swift on Apple silicon on pushes and pull requests to main, and weekly. The Swift job traces a native Debug build of the app and widget.
 - **Dependabot:** checks pinned GitHub Actions weekly. CodeQL initialization and analysis are grouped so both steps stay on the same commit.
-- **Draft release:** manually dispatch with an existing version tag (for example `v0.9.1`). It verifies the version, audits, tests, builds and creates a draft GitHub Release. Review the draft before publishing it. It never enables automatic updates on users' Macs.
+- **Main checks and release** runs Validate and CodeQL on the merged commit, then publishes a new stable version when eligible.
 
-Validate, Draft release and Swift CodeQL use the standard [macOS 26 Apple silicon runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md) with Xcode 26.6. The JavaScript actions use Node.js 24. When updating a pin, check the action's runtime and keep the two CodeQL pins identical.
+Validate and Swift CodeQL use the standard [macOS 26 Apple silicon runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md) with Xcode 26.6. The JavaScript actions use Node.js 24. When updating a pin, check the action's runtime and keep the two CodeQL pins identical.
 
-Swift tests run natively on Apple silicon. Validate and Draft release both run `scripts/build.sh`, which cross-compiles the release for Intel (`x86_64`) and Apple silicon (`arm64`). After signing, the script checks both the app and the embedded widget with `lipo` and fails before packaging if either slice is missing. This checks Intel binary coverage. A native Intel runtime test still requires an Intel Mac. The minimum deployment target remains macOS 14.
+Swift tests run natively on Apple silicon. Validate runs `scripts/build.sh`, which cross-compiles the release for Intel (`x86_64`) and Apple silicon (`arm64`). After signing, the script checks both the app and the embedded widget with `lipo` and fails before packaging if either slice is missing. A native Intel runtime test still requires an Intel Mac. The minimum deployment target remains macOS 14.
 
 Actions are pinned to commit hashes, use minimal permissions and do not receive provider credentials. Untrusted pull requests do not publish releases. Local reset tests are synthetic. CI has no Docker sessions or real reset credentials.
 
 On a pull request, Validate checks out the submitted head SHA with full history. This keeps the temporary GitHub test merge and its generated author out of the audit without allowing personal addresses in real commits. The branch must be current with main before merging. CodeQL still analyzes the proposed merge. After merging, Validate checks the resulting main history again.
+
+## Main checks and releases
+
+1. Increase `MARKETING_VERSION` in `project.yml` to a stable `major.minor.patch` version and increment `CURRENT_PROJECT_VERSION`. Regenerate the project with `xcodegen generate`. Update README and add a matching version and build heading in CHANGELOG.
+2. Merge through the protected branch. A normal push starts **Main checks and release**. [GitHub suppresses push triggers for its workflow token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow), so a separate job watches owner PRs for up to 58 minutes. If GitHub Actions merged the expected head, it dispatches the same workflow on `main` with the merge SHA. The dispatch job checks out no code and has no repository contents write permission.
+3. Validate and CodeQL run in parallel on `main`. Only after both succeed can a separate publishing job download the artifact from that same run. It verifies the SHA-256 checksum and both bundle identifiers, versions and builds. It checks that the tested SHA is still the tip of `main`.
+4. A version newer than all published stable versions produces a lightweight `vX.Y.Z` tag and a public GitHub Release with the universal ZIP, its checksum, changelog and demo gallery. The first run also picks up an unreleased version already on `main`. Unchanged versions, build-only updates and rollbacks do not publish again. Existing tags are never moved. The app does not automatically install releases.
+
+For recovery after a delayed merge or a failed run, choose **Actions → Main checks and release → Run workflow** on `main` and leave the SHA field empty. This repeats all checks. If tag creation succeeded before publication failed, the workflow can reuse that tag only on the same commit. Check for an incomplete draft before retrying. No personal access token or provider credentials are needed.
 
 ## Free public-repository protections
 

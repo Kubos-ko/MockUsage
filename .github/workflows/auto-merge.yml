@@ -5,6 +5,9 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions: {}
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   enable:
@@ -15,8 +18,7 @@ jobs:
       github.event.pull_request.user.login == github.repository_owner &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner &&
-      !github.event.pull_request.draft &&
-      !github.event.pull_request.auto_merge
+      !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -24,6 +26,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Enable GitHub auto-merge for the submitted commit
+        if: ${{ !github.event.pull_request.auto_merge }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -32,3 +35,39 @@ jobs:
         run: |
           # GitHub enforces required checks and a current base. Preserve commit authors.
           gh pr merge "$PR" --auto --merge --match-head-commit "$HEAD_SHA"
+
+  follow-merge:
+    # A merge attributed to GITHUB_TOKEN does not fire the usual push workflow.
+    # This job only reads PR state and dispatches a workflow on the protected branch.
+    needs: enable
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      pull-requests: read
+      actions: write
+    steps:
+      - name: Start main checks after the bot merges this exact head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for attempt in {1..115}; do
+            if ! pr=$(gh api "repos/$GH_REPO/pulls/$PR"); then
+              sleep 30
+              continue
+            fi
+            jq -e --arg head "$HEAD_SHA" '.head.sha == $head and .base.ref == "main"' <<<"$pr" >/dev/null || exit 0
+            if jq -e '.merged' <<<"$pr" >/dev/null; then
+              # Manual merges already trigger push on main.
+              jq -e '.merged_by.login == "github-actions[bot]"' <<<"$pr" >/dev/null || exit 0
+              sha=$(jq -er '.merge_commit_sha' <<<"$pr")
+              gh workflow run release.yml --repo "$GH_REPO" --ref main -f expected_sha="$sha"
+              exit 0
+            fi
+            jq -e '.state == "open" and .auto_merge != null and (.draft | not)' <<<"$pr" >/dev/null || exit 0
+            sleep 30
+          done
+          echo "::error::Timed out waiting for the merge. Run Main checks and release on main if merged later."
+          exit 1
