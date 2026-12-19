@@ -43,7 +43,7 @@ struct PreviewExport {
             store.states[source.id] = SourceState(snapshot: snapshot, isLive: true)
         }
         store.configuration.menuAccountIDs = store.accounts.map(\.id)
-        for (tab, height) in [("overview", 900), ("sources", 1005), ("settings", 915)] {
+        for (tab, height) in [("overview", 900), ("sources", 1005), ("settings", 1020)] {
             try render(MainView(compact: false, tab: tab).environmentObject(store),
                        size: NSSize(width: 580, height: height), name: tab, output: output)
         }

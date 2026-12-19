@@ -6,7 +6,7 @@ These PNGs render the native application and widget views with numbered demo acc
 | --- | --- |
 | [Overview](overview.png) | 1740 × 2700 |
 | [Sources](sources.png) | 1740 × 3015 |
-| [Settings](settings.png) | 1740 × 2745 |
+| [Settings](settings.png) | 1740 × 3060 |
 | [Menu bar](menu-bar.png) | 720 × 126 |
 | [Small widget](widget-small.png) | 540 × 540 |
 | [Medium widget](widget-medium.png) | 1140 × 540 |

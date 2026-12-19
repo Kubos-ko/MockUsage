@@ -4,7 +4,7 @@
 
 A native macOS dashboard, menu bar app and configurable desktop widget for usage limits in locally running **GPTMock** and **Claude Code** Docker containers.
 
-**Version 0.11.0, build 16.** macOS 14 or later. This is an independent local utility, not an official OpenAI or Anthropic app. It reads account usage rather than estimating it from token counts.
+**Version 0.12.0, build 17.** macOS 14 or later. This is an independent local utility, not an official OpenAI or Anthropic app. It reads account usage rather than estimating it from token counts.
 
 [Features](#features) · [Install](#install) · [Connect containers](#connect-containers) · [Documentation](#documentation)
 
@@ -47,11 +47,18 @@ All eight previews use numbered demo accounts and sample usage. Select any image
 - Automatic usage refresh and recovery from temporary failures while the app runs, including with the dashboard closed.
 - Automatic renewal of expired, renewable Claude Code 2.1.352 sessions inside the container. [Requirements and limitations](docs/containers.md#claude-session-renewal)
 - Widget refresh on Mac unlock, even when the last reading is unchanged.
+- Daily checks for stable GitHub releases and signed, user-confirmed in-app updates.
 - Model availability checked once per connection, then manually in Sources.
 - Explicit runtime compatibility and version-bound provider adapters.
 - Separately confirmed saved reset actions with validation, duplicate protection and sanitized diagnostics. No reset occurs automatically.
 
 ## Install
+
+### Update an existing installation
+
+Starting with 0.12.0, open **Settings → Software updates → Check Now** in the dashboard or menu bar. Choose **Update… → Update and Restart** to download and install a newer version. Automatic daily checks can be disabled. Downloads and restarts require confirmation. Account settings, menu bar choices and widget selections stay in place.
+
+Versions up to 0.11.0 need one manual upgrade using the release archive below. Replace the old app at its existing location. Leave the widget and the app's data folders in place.
 
 ### From a release archive
 
@@ -92,7 +99,7 @@ bash scripts/build.sh
 bash scripts/package-release.sh
 ```
 
-The local ZIP and SHA-256 checksum appear in `dist/`. On the upstream repository, **Main checks and release** runs tests, CodeQL and the universal build after a merge. When the version in `project.yml` exceeds the latest stable release, GitHub tags the checked commit and publishes the tested ZIP and checksum. See [release automation](docs/github.md#main-checks-and-releases) for details. CI uses no provider credentials.
+The local ZIP and SHA-256 checksum appear in `dist/`. On the upstream repository, **Main checks and release** runs tests, CodeQL and the universal build after a merge. When the version in `project.yml` exceeds the latest stable release, GitHub tags the checked commit and publishes the tested ZIP, checksum and detached Ed25519 signature. See [release automation](docs/github.md#main-checks-and-releases) for details. CI uses no provider credentials.
 
 If this repository has private development history, create a fresh public Git repository from the reviewed committed tree:
 

@@ -35,6 +35,7 @@ final class UsageStore: ObservableObject {
     @Published var modelCatalogs: [UUID: ModelCatalogRecord] = [:]
     @Published var checkingModels: Set<UUID> = []
     @Published var resetInProgress = false
+    @Published var updateInProgress = false
     @Published var resetResult: String?
     @Published var configuration: Configuration
     @Published var states: [UUID: SourceState] = [:]
@@ -324,7 +325,7 @@ final class UsageStore: ObservableObject {
     }
 
     func redeem(account: AccountGroup, grant: ResetGrant) async {
-        guard !resetInProgress else { return }
+        guard !resetInProgress, !updateInProgress else { return }
         guard let snapshot = account.state.snapshot,
               account.state.isLive, snapshot.runtime?.resetSupported == true, Date().timeIntervalSince(snapshot.capturedDate) < 900,
               grant.isCurrent(at: Date()), grant.usableNow == true, grant.canReview == true,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 (build 17)
+
+- Check GitHub for stable releases daily or on demand in Settings. A new version appears in the dashboard and menu bar panel.
+- Confirm an update to verify its checksum and Ed25519 signature, replace the app and restart. Keep account settings and widget selections, and restore the old bundle if launch fails.
+- Publish a detached update signature with each universal release. Install 0.12.0 manually once when upgrading from an older version.
+
 ## 0.11.0 (build 16)
 
 - Ask Claude Code 2.1.352 to renew an expired session during a usage check. Keep credentials inside the container and limit renewal attempts to one per five minutes per CLI home.
