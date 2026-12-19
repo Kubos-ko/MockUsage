@@ -55,7 +55,7 @@ All eight previews use numbered demo accounts and sample usage. Select any image
 
 ### From a release archive
 
-1. Extract `MockUsage-<version>-macos-<architecture>.zip`.
+1. Download the universal ZIP and its `.sha256` file from the [latest release](https://github.com/Kubos-ko/MockUsage/releases/latest). In that folder, run `shasum -a 256 -c MockUsage-<version>-macos-universal.zip.sha256` with the actual version number. After it reports `OK`, extract the ZIP.
 2. Move `MockUsage.app` to `~/Applications` (or Applications).
 3. Open the app and add your running containers in **Sources**.
 4. Add **Mock Usage** from the macOS widget gallery. Right-click a widget and choose **Edit Widget** to select its accounts.
@@ -92,7 +92,7 @@ bash scripts/build.sh
 bash scripts/package-release.sh
 ```
 
-The versioned ZIP and SHA-256 checksum appear in `dist/`; publish these as **GitHub Release assets**, rather than checking build products into source history. The validation workflow runs synthetic tests, builds the app and uploads a local-build artifact. A separate manually triggered workflow prepares a draft release for a version tag. Neither workflow requires provider credentials.
+The local ZIP and SHA-256 checksum appear in `dist/`. On the upstream repository, **Main checks and release** runs tests, CodeQL and the universal build after a merge. When the version in `project.yml` exceeds the latest stable release, GitHub tags the checked commit and publishes the tested ZIP and checksum. See [release automation](docs/github.md#main-checks-and-releases) for details. CI uses no provider credentials.
 
 If this repository has private development history, create a fresh public Git repository from the reviewed committed tree:
 

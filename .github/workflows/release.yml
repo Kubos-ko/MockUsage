@@ -1,48 +1,50 @@
-name: Draft release
+name: Main checks and release
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
-      tag:
-        description: Existing version tag, for example v0.9.1
-        required: true
+      expected_sha:
+        description: Optional merge SHA for the automatic handoff
         type: string
-permissions:
-  contents: read
+        required: false
+
+permissions: {}
+concurrency:
+  group: main-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  package:
-    runs-on: macos-26
-    timeout-minutes: 30
+  validate:
+    if: github.ref == 'refs/heads/main' && (!inputs.expected_sha || inputs.expected_sha == github.sha)
     permissions:
+      contents: read
+    uses: ./.github/workflows/validate.yml
+
+  codeql:
+    if: github.ref == 'refs/heads/main' && (!inputs.expected_sha || inputs.expected_sha == github.sha)
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/codeql.yml
+
+  publish:
+    if: github.repository == 'Kubos-ko/MockUsage' && github.ref == 'refs/heads/main'
+    needs: [validate, codeql]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
       contents: write
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag }}
-          fetch-depth: 0
           persist-credentials: false
-      - name: Validate release tag
-        run: |
-          python3 - <<'PY'
-          import os, pathlib, re
-          version = re.search(r'MARKETING_VERSION: "([^"]+)"', pathlib.Path('project.yml').read_text()).group(1)
-          tag = os.environ['RELEASE_TAG']
-          assert re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag)
-          assert tag == 'v' + version, 'The tag must match the application version'
-          PY
-      - name: Audit and test
-        run: |
-          python3 scripts/audit-public.py --history
-          python3 -m unittest discover -s Tests -v
-          swift test
-      - name: Build and package
-        run: |
-          brew install xcodegen
-          bash scripts/build.sh
-          bash scripts/package-release.sh
-      - name: Create draft release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MockUsage-local-build
+          path: dist
+      - name: Verify the tested archive and publish a new version
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$RELEASE_TAG" dist/* --verify-tag --draft --title "Mock Usage $RELEASE_TAG" --notes "Universal macOS app. Ad-hoc signed; not Developer ID signed or notarized. See README for installation and container setup."
+        run: python3 scripts/publish-release.py
