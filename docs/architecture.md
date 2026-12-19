@@ -14,6 +14,8 @@ UsageStore runs on the main actor, owns independent source states and a timer in
 
 CodexWhamV1Adapter and ClaudeOAuthV1Adapter retain the original protocol. ClaudeOAuthV2Adapter adds precise percentages and a fallback for session and weekly entries in the consolidated limits array. It shares the authentication, catalog and guarded reset protocol with v1. Common transport and reset safeguards are shared; modifications require the full regression suite. OAuth usage endpoints are private provider interfaces and may evolve independently of runtime releases.
 
+An adapter can opt into `renew_session()` for verified usage reads. Only a local expiry detected before a provider read triggers this path. The collector rechecks credentials under a nonblocking file lock and allows one attempt per five minutes. ClaudeOAuthV2Adapter sends a single stream-JSON initialization request to Claude Code, waits up to ten seconds for rotation and allows two seconds for shutdown. A successful renewal permits one fresh read. HTTP errors, model checks and grant operations never enter this path.
+
 ## Widget path
 
 The host writes owner-only normalized snapshots to the widget extension's sandbox at `~/Library/Containers/local.mockusage.app.widget/Data/Library/Application Support/MockUsage/widget-usage.json`. Widget code reads relative to its own sandbox home. No App Group is required for this tested local unsandboxed-host setup.
@@ -21,6 +23,8 @@ The host writes owner-only normalized snapshots to the widget extension's sandbo
 WidgetKit uses AppIntentConfiguration, a WidgetConfigurationIntent and a DynamicOptionsProvider with scalar IDs backed only by that snapshot. Family-dependent parameter summaries expose 1/2/3 selection slots. WidgetAccount.resolve preserves chosen order, removes duplicates, respects capacity and never replaces a missing explicit selection with another account. Old all-empty configurations use automatic selection. The renderer limits rows and provides a dense three-account layout.
 
 The host checks local registration at launch and at most once per 15 minutes while running. If the embedded extension is absent from the registration list, the host registers its own bundle with PlugInKit. Changed snapshots trigger a debounced timeline reload. WidgetKit schedules delivery. Future entries mark stale data at the earlier of window expiry and the freshness deadline. A minimal widget-read receipt records read time and account count for local diagnosis.
+
+The host combines workspace wake and session activation with the macOS distributed `com.apple.screenIsUnlocked` notification. The latter is a best-effort refresh hint. No notification payload is trusted. The host coalesces events and requests a new timeline even for an identical snapshot, because macOS may have deferred the previous request while locked. Optional provider polling uses the existing per-source cooldown and retry rules.
 
 ## Storage
 

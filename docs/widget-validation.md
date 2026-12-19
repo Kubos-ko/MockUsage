@@ -1,5 +1,13 @@
 # Local widget validation
 
+## 0.11.0
+
+The local test started with two expired, renewable Claude Code 2.1.352 sessions. A CLI-only initialization restored the first session. The usage collector restored the second and returned current windows for both. After installing the universal build, the large widget recorded three live accounts and another timeline with a newer capture on the next automatic poll.
+
+An isolated notification center delivered an unlock event to the host in an integration test. The test verified that an unchanged widget snapshot still triggers a timeline request with network refresh disabled. A second test used a simulated Docker executable and verified one eligible read across repeated resume events. Paused, manual and rate-limited sources were skipped. These tests do not lock the Mac or broadcast a system unlock event.
+
+The local suites passed 69 Python and 18 Swift tests. The app and extension contain both Intel and Apple silicon slices. No real reset was submitted.
+
 ## 0.10.0 (18 December 2026)
 
 With Docker stopped, the existing installation retained old readings and the extension was missing from PlugInKit. The updated build was installed after restoring Docker and signing back in. The large widget timeline received three live accounts, then received newer readings on the next automatic poll. All three family layouts were rendered separately with synthetic data. Tests cover missing selections, expiry, sign-out, offline retry, runtime upgrades and rollback. No live reset or model inference was used.

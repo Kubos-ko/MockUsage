@@ -4,7 +4,7 @@
 
 A native macOS dashboard, menu bar app and configurable desktop widget for usage limits in locally running **GPTMock** and **Claude Code** Docker containers.
 
-**Version 0.10.0, build 15.** macOS 14 or later. This is an independent local utility, not an official OpenAI or Anthropic app. It reads account usage rather than estimating it from token counts.
+**Version 0.11.0, build 16.** macOS 14 or later. This is an independent local utility, not an official OpenAI or Anthropic app. It reads account usage rather than estimating it from token counts.
 
 [Features](#features) · [Install](#install) · [Connect containers](#connect-containers) · [Documentation](#documentation)
 
@@ -45,6 +45,8 @@ All eight previews use numbered demo accounts and sample usage. Select any image
 - Configurable menu bar: **1–4 accounts**, with one matching colored bar and percentage per account. Narrow screens may display fewer.
 - Native text zoom, light/dark/system appearance and hover preview.
 - Automatic usage refresh and recovery from temporary failures while the app runs, including with the dashboard closed.
+- Automatic renewal of expired, renewable Claude Code 2.1.352 sessions inside the container. [Requirements and limitations](docs/containers.md#claude-session-renewal)
+- Widget refresh on Mac unlock, even when the last reading is unchanged.
 - Model availability checked once per connection, then manually in Sources.
 - Explicit runtime compatibility and version-bound provider adapters.
 - Separately confirmed saved reset actions with validation, duplicate protection and sanitized diagnostics. No reset occurs automatically.

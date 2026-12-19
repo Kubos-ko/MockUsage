@@ -19,7 +19,7 @@ public enum WidgetIssue: String, Codable {
 
     public static func forCollector(_ code: String?) -> WidgetIssue {
         switch code {
-        case "http_401", "missing_credentials", "credentials_expired", "login_ended",
+        case "http_401", "missing_credentials", "credentials_expired", "login_ended", "renewal_pending",
              "missing_credentials_or_runtime": return .signIn
         case "http_403": return .denied
         case "unsupported_runtime": return .unsupported

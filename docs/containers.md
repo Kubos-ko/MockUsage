@@ -6,7 +6,7 @@ Mock Usage connects with `docker --context <context> exec -i <container> python3
 | --- | --- | --- | --- |
 | GPTMock | Python package `gptmock` 2026.9.29, 2026.11.16 and 2026.12.12 | `codex-wham-v1` | Python 3 with the GPTMock package importable and an authenticated GPTMock home |
 | Claude Code | CLI 2.1.325 | `claude-oauth-v1` | Python 3 plus `claude` on PATH, authenticated for the Docker exec user |
-| Claude Code | CLI 2.1.352 | `claude-oauth-v2` | Same requirements, with support for precise and consolidated limits |
+| Claude Code | CLI 2.1.352 | `claude-oauth-v2` | Same requirements, with precise and consolidated limits. Session renewal also needs a writable CLI home. |
 
 The [tested GPTMock revision](https://github.com/rapidrabbit76/GPTMock/commit/6b6927a3dde505b5b09b7ad8b2eb080c00f1e1ec) lists GPT-6.1 Sol and Terra, GPT-6.2 Astra and Sol, and GPT-6.3 Astra. Actual account access can differ. The [Claude Code release notes](https://github.com/anthropics/claude-code/releases/tag/v2.1.352) describe login renewal fixes. A completed sign-out still requires an interactive login in the correct container.
 
@@ -45,6 +45,20 @@ docker exec your-claude-container claude --version
 ```
 
 Credentials and renewal belong to Claude Code. Do not put OAuth tokens in Dockerfiles, Compose files, images, build arguments or Git. The app does not turn a generic Node image into an authenticated Claude container.
+
+### Claude session renewal
+
+The verified 2.1.352 adapter detects local access-token expiry on a usage read. If the existing login is renewable, it starts the installed CLI in [safe mode](https://code.claude.com/docs/en/cli-reference) in an empty temporary directory and sends one initialization control message. It sends no prompt, runs no model query and discards CLI output. Only Claude Code handles the token exchange and updates its credentials. The collector reads the session again before checking usage.
+
+The CLI home must be writable and support file locking. A private one-byte file named `.mockusage-renewal` coordinates collectors sharing a home. A failed attempt can be retried on the next usage check after five minutes. A fresh interactive login is visible on the next check without waiting.
+
+The legacy and unknown-version adapters skip renewal. So do sessions with an explicit sign-out, missing credentials or an overriding API key, OAuth token, authentication token, base URL or cloud backend. Model checks and reset confirmations never initiate renewal.
+
+If the session has ended or Claude requires interaction, sign in from a terminal and refresh the source.
+
+```sh
+docker exec -it your-claude-container claude auth login --claudeai
+```
 
 ## Isolation and persistence
 

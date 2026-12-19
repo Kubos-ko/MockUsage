@@ -470,7 +470,7 @@ struct PreferencesView: View {
                 }.onChange(of: store.configuration.appearance) { store.saveConfiguration() }
                 Picker("Default refresh", selection: $store.configuration.interval) { IntervalOptions() }
                     .onChange(of: store.configuration.interval) { store.saveConfiguration() }
-                Toggle("Refresh after wake", isOn: $store.configuration.refreshAfterWake)
+                Toggle("Refresh after wake or unlock", isOn: $store.configuration.refreshAfterWake)
                     .onChange(of: store.configuration.refreshAfterWake) { store.saveConfiguration() }
                 Toggle("Show preview on menu bar hover", isOn: $store.configuration.hoverPreview)
                     .onChange(of: store.configuration.hoverPreview) { store.saveConfiguration() }
