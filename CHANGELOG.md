@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1 (build 18)
+
+- This maintenance release is the first signed update available from within 0.12.0. Choose **Settings → Software updates → Check Now → Update… → Update and Restart**.
+- Account, menu bar and widget settings use the same formats as 0.12.0. No migration is required.
+- Clarify how background usage checks are scheduled in the user guide.
+
 ## 0.12.0 (build 17)
 
 - Check GitHub for stable releases daily or on demand in Settings. A new version appears in the dashboard and menu bar panel.

@@ -33,6 +33,8 @@ A common selection drives both bars and percentages, so their counts match. Mint
 
 Each source can use the app default, 1/5/15/30 minutes, or manual refresh. The default is five minutes on a new installation. Paused sources are not polled. The app's timer continues with the dashboard closed. Quitting the app stops collection.
 
+The app reads enabled sources at launch, including manual sources. After a successful read, the interval starts when the read finishes. The app checks which sources are due every 15 seconds. With a one-minute interval, the next request usually starts 60–75 seconds after the last result while the Mac is awake. Requests include usage and any credit or extra usage data the provider supplies. GitHub update checks run on a separate schedule.
+
 **Settings → Refresh after wake or unlock** checks automatically scheduled sources when you return to your Mac. Manual sources and provider wait times are respected. Even with this option off, Mock Usage asks WidgetKit to display the latest saved data after unlock. macOS controls when the new timeline appears.
 
 On Claude Code 2.1.352 a usage check can [renew an expired session](containers.md#claude-session-renewal) automatically. If renewal fails, the next attempt can run after five minutes. For manual sources, use **Refresh** again. A signed-out account still needs an interactive login.
