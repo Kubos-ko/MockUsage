@@ -4,7 +4,15 @@
 
 The public repository is `Kubos-ko/MockUsage`. Download a release ZIP for the universal macOS app, or clone/download the source and follow README. Releases contain no account settings. Add your authenticated Docker containers in Sources after installation.
 
-The published code and PNG previews use synthetic data. Private runtime files and local audit deny-lists are excluded. The Git author identity is a generic contributor with a reserved example address; fixture email addresses use reserved example domains. No personal certificate or signing key is needed by CI.
+The published code and PNG previews use synthetic data. Private runtime files and local audit deny-lists are excluded. New maintainer commits use the public Kubos-ko handle and its ID-based [GitHub noreply address](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference). Earlier commits retain their generic contributor identity. No personal certificate or signing key is needed by CI.
+
+## Automatic merging
+
+The **Enable auto-merge** workflow requests native GitHub auto-merge for non-draft pull requests to `main` opened or updated by the repository owner from a branch in this repository. The owner must also be the PR author. Forks, Dependabot and other authors are excluded. Keep work in draft until it is ready to merge. Use **Disable auto-merge** to stop a pending merge. A new owner push, reopening the PR or marking it ready can enable it again.
+
+The job uses the temporary GitHub Actions token and checks out no code. It targets the event's head SHA and uses a merge commit to retain original authors and commit IDs. It has no branch protection bypass. Publishing releases remains a separate manual operation.
+
+The repository must have **Allow auto-merge** enabled. The active `main` ruleset requires a pull request, a current branch, successful `tests`, `Analyze (python)`, `Analyze (swift)` and the aggregate `CodeQL` result from GitHub Code Security. A successful analysis job alone does not ensure the scan passed. No approving review is required. Force pushes and branch deletion remain blocked.
 
 ## Workflows
 
@@ -17,7 +25,7 @@ Validate, Draft release and Swift CodeQL use the standard [macOS 26 Apple silico
 
 Swift tests run natively on Apple silicon. Validate and Draft release both run `scripts/build.sh`, which cross-compiles the release for Intel (`x86_64`) and Apple silicon (`arm64`). After signing, the script checks both the app and the embedded widget with `lipo` and fails before packaging if either slice is missing. This checks Intel binary coverage. A native Intel runtime test still requires an Intel Mac. The minimum deployment target remains macOS 14.
 
-Actions are pinned to commit hashes, use minimal permissions and do not receive provider credentials. Untrusted pull requests do not publish releases. Local reset tests are synthetic: CI has no Docker sessions or real reset credentials.
+Actions are pinned to commit hashes, use minimal permissions and do not receive provider credentials. Untrusted pull requests do not publish releases. Local reset tests are synthetic. CI has no Docker sessions or real reset credentials.
 
 On a pull request, Validate checks out the submitted head SHA with full history. This keeps the temporary GitHub test merge and its generated author out of the audit without allowing personal addresses in real commits. The branch must be current with main before merging. CodeQL still analyzes the proposed merge. After merging, Validate checks the resulting main history again.
 

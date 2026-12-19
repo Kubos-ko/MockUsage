@@ -1,6 +1,6 @@
 """Run inside a selected container; only normalized usage leaves stdout.
 
-Credentials are never copied to the host. Collection is read-only.
+Credentials are never copied to the host. Usage checks never consume grants.
 A separately confirmed Claude or Codex reset performs one guarded POST.
 GPTMock owns token renewal. Claude Code owns its credentials and renewal.
 """
@@ -17,6 +17,7 @@ import json
 import math
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -458,18 +459,89 @@ def request(url, headers):
         raise FetchError("network_error") from None
 
 
-def claude_headers(now):
-    home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+def claude_home():
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+
+
+def claude_session():
+    home = claude_home()
     with open(os.path.join(home, ".credentials.json")) as f:
         auth = json.load(f).get("claudeAiOauth") or {}
     if auth.get("loginEnded"):
         raise FetchError("login_ended")
-    token = auth.get("accessToken")
-    if not token:
+    if not auth.get("accessToken"):
         raise FetchError("missing_credentials")
+    return auth
+
+
+def claude_expired(auth, now):
     expires = number(auth.get("expiresAt"))
-    if expires is not None and expires / 1000 <= now:
+    return expires is not None and expires / 1000 <= now
+
+
+def initialize_claude():
+    """Let the CLI rotate its own credentials. Never submit a user message."""
+    command = ["claude", "--safe-mode", "--strict-mcp-config", "--no-chrome",
+               "--no-session-persistence", "--tools", "", "--print", "--input-format",
+               "stream-json", "--output-format", "stream-json", "--verbose"]
+    control = dict(type="control_request", request_id="session", request=dict(subtype="initialize"))
+    environment = dict(os.environ, DISABLE_AUTOUPDATER="1", DISABLE_TELEMETRY="1", DISABLE_ERROR_REPORTING="1")
+    with tempfile.TemporaryDirectory() as directory, subprocess.Popen(
+            command, cwd=directory, env=environment, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL) as process:
+        try:
+            process.stdin.write(json.dumps(control).encode() + b"\n")
+            process.stdin.flush()
+            # Keep stdin open until the CLI finishes renewal or the deadline passes.
+            deadline = time.monotonic() + 10
+            while process.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.25)
+                try:
+                    if not claude_expired(claude_session(), time.time()):
+                        break
+                except (FileNotFoundError, ValueError):
+                    continue  # The CLI may be replacing the file.
+        finally:
+            try:
+                process.communicate(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+def renew_claude_session():
+    """Serialize attempts across readers of a shared CLI home, even after restarts."""
+    overrides = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+                 "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
+                 "CLAUDE_CODE_USE_FOUNDRY")
+    if not claude_session().get("refreshToken") or any(os.environ.get(key) for key in overrides):
         raise FetchError("credentials_expired")
+    path = os.path.join(claude_home(), ".mockusage-renewal")
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "r+b", buffering=0) as marker:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            auth = claude_session()
+            if not claude_expired(auth, time.time()):
+                return
+            info = os.fstat(fd)
+            if not auth.get("refreshToken") or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise FetchError("credentials_expired")
+            if info.st_size and 0 <= time.time() - info.st_mtime < 300:
+                raise FetchError("renewal_pending")
+            marker.write(b"1")  # Only the modification time is used for backoff.
+            initialize_claude()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise FetchError("renewal_pending") from None
+    if claude_expired(claude_session(), time.time()):
+        raise FetchError("renewal_pending")
+
+
+def claude_headers(now):
+    auth = claude_session()
+    if claude_expired(auth, now):
+        raise FetchError("credentials_expired")
+    token = auth["accessToken"]
     # Query the installed owner; do not impersonate an invented CLI release.
     version = subprocess.run(["claude", "--version"], capture_output=True, text=True, timeout=8)
     match = re.search(r"\b\d+\.\d+\.\d+\b", version.stdout)
@@ -491,8 +563,7 @@ def gpt_headers():
 
 
 def claude_preflight_cache_path():
-    home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
-    return os.path.join(home, "mockusage-preflight.json")
+    return os.path.join(claude_home(), "mockusage-preflight.json")
 
 
 def save_claude_preflight(data, profile, headers, captured_at):
@@ -581,7 +652,16 @@ def collect_gpt_v1():
 
 def collect(provider, runtime=None):
     runtime = runtime if runtime is not None else runtime_info(provider)
-    result = selected_adapter(runtime).collect()
+    adapter = selected_adapter(runtime)
+    try:
+        result = adapter.collect()
+    except FetchError as error:
+        if (error.code != "credentials_expired" or provider != adapter.provider
+                or runtime.get("compatibilityStatus") != "verified"
+                or not hasattr(adapter, "renew_session")):
+            raise
+        adapter.renew_session()
+        result = adapter.collect()
     if not result["accountKey"]:
         result["warnings"].append("Account identity unavailable; this source is not merged with other containers")
     result["runtime"] = runtime
@@ -884,6 +964,9 @@ class ClaudeOAuthV1Adapter:
 
 class ClaudeOAuthV2Adapter(ClaudeOAuthV1Adapter):
     """Keep the CLI-owned auth and grant protocol, with precise quota windows."""
+
+    def renew_session(self):
+        renew_claude_session()
 
     def collect(self):
         return collect_claude_v1(precise=True)

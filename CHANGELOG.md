@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 (build 16)
+
+- Ask Claude Code 2.1.352 to renew an expired session during a usage check. Keep credentials inside the container and limit renewal attempts to one per five minutes per CLI home.
+- Request a widget timeline after wake, unlock or user session activation, even when the snapshot has not changed. Respect manual sources, paused sources and provider retry deadlines.
+
 ## 0.10.0 (build 15)
 
 - Restore missing widget registration on local installations and combine reload requests from simultaneous reads.

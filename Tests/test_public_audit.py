@@ -57,6 +57,39 @@ class PublicAuditTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("non-example-email", result.stdout)
 
+    def test_owner_and_merge_bot_are_allowed_only_in_git_identity_headers(self):
+        domain = "@users.noreply.github.com"
+        owner = "36852228+Kubos-ko" + domain
+        bot = "41898282+github-actions[bot]" + domain
+        with tempfile.TemporaryDirectory() as directory:
+            def commit(name, email, message):
+                subprocess.run(["git", "-c", "user.name=" + name, "-c", "user.email=" + email,
+                                "commit", "--allow-empty", "-m", message],
+                               cwd=directory, check=True, capture_output=True)
+
+            def audit():
+                return subprocess.run([sys.executable, str(AUDIT), "--history"],
+                                      cwd=directory, capture_output=True, text=True)
+
+            subprocess.run(["git", "init"], cwd=directory, check=True, capture_output=True)
+            commit("Kubos-ko", owner, "Synthetic owner commit")
+            commit("github-actions[bot]", bot, "Synthetic merge commit")
+            self.assertEqual(audit().returncode, 0)
+            commit("Kubos-ko", "999+Kubos-ko" + domain, "Incorrect ID")
+            commit("Unexpected author", owner, "Incorrect name")
+            commit("Kubos-ko", owner, "Synthetic message\n\nauthor Kubos-ko <" + owner + "> 1 +0000")
+            result = audit()
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout.count("non-example-email"), 3)
+            self.assertNotIn(owner, result.stdout)
+            bundle = pathlib.Path(directory) / "Demo.app"
+            bundle.mkdir()
+            (bundle / "contents").write_text(owner)
+            result = subprocess.run([sys.executable, str(AUDIT), "--bundle", str(bundle)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertNotIn(owner, result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

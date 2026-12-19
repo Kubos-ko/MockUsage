@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import UserNotifications
 import WidgetKit
@@ -39,15 +40,25 @@ final class UsageStore: ObservableObject {
     @Published var states: [UUID: SourceState] = [:]
     @Published var storageError: String?
     private var timer: Timer?
-    private var wakeObserver: NSObjectProtocol?
-    #if WIDGET_SUPPORT
+    private var sessionEvents: AnyCancellable?
+    private let widgetURL: URL?
+    private let reloadWidget: () -> Void
     private var widgetReload: Task<Void, Never>?
+    #if WIDGET_SUPPORT
     private var lastRegistrationCheck = Date.distantPast
     #endif
     private var notified: Set<String> = []
     private let directory: URL
 
-    init(directory: URL? = nil) {
+    init(directory: URL? = nil, widgetURL: URL? = nil, reloadWidget: @escaping () -> Void = {
+        WidgetCenter.shared.reloadTimelines(ofKind: "MockUsageWidget")
+    }) {
+        #if WIDGET_SUPPORT
+        self.widgetURL = widgetURL ?? WidgetSnapshotFile.url
+        #else
+        self.widgetURL = widgetURL
+        #endif
+        self.reloadWidget = reloadWidget
         self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("MockUsage", isDirectory: true)
         let configURL = self.directory.appendingPathComponent("configuration.json")
@@ -133,18 +144,38 @@ final class UsageStore: ObservableObject {
             Task { @MainActor in await self?.refreshDue() }
         }
         if let timer { RunLoop.main.add(timer, forMode: .common) }
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
-            object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                #if WIDGET_SUPPORT
-                self.checkWidgetRegistration()
-                #endif
-                guard self.configuration.refreshAfterWake else { return }
-                await self.refreshAll()
+        observeSessionChanges(workspace: NSWorkspace.shared.notificationCenter,
+                              screens: DistributedNotificationCenter.default())
+        Task { await refreshAll() }
+    }
+
+    func observeSessionChanges(workspace: NotificationCenter, screens: NotificationCenter) {
+        // A screen can unlock without system sleep. Treat distributed events only
+        // as refresh hints. Ignore their payload and keep all normal polling guards.
+        sessionEvents = Publishers.Merge3(
+            workspace.publisher(for: NSWorkspace.didWakeNotification),
+            workspace.publisher(for: NSWorkspace.sessionDidBecomeActiveNotification),
+            screens.publisher(for: Notification.Name("com.apple.screenIsUnlocked"))
+        )
+        .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+        .sink { [weak self] _ in
+            Task { @MainActor in await self?.resumeSession() }
+        }
+    }
+
+    func resumeSession() async {
+        #if WIDGET_SUPPORT
+        checkWidgetRegistration()
+        #endif
+        // WidgetKit can defer a reload while the screen is locked, even if the
+        // host successfully wrote the same data it will publish on unlock.
+        publishWidget(forceReload: true)
+        guard configuration.refreshAfterWake else { return }
+        await withTaskGroup(of: Void.self) { group in
+            for source in configuration.sources where source.enabled && effectiveInterval(source) > 0 {
+                group.addTask { await self.refresh(source) }
             }
         }
-        Task { await refreshAll() }
     }
 
     func refreshDue() async {
@@ -368,6 +399,7 @@ final class UsageStore: ObservableObject {
     static func message(for code: String?) -> String {
         switch code {
         case "login_ended": return "Claude sign-in ended. Run claude auth login inside this container."
+        case "renewal_pending": return "Claude could not renew the session. Refresh after five minutes or sign in again inside the container."
         case "http_401", "credentials_expired": return "Sign-in expired. Renew the session in this container, then refresh."
         case "http_403": return "Usage access denied for this account or credential scope."
         case "http_429": return "Provider rate limit reached. Cached data is shown; the next scheduled check will retry."
@@ -448,18 +480,22 @@ final class UsageStore: ObservableObject {
         }
         do { try write(values, name: "usage-cache.json") }
         catch { storageError = "Could not save the local usage cache." }
-        #if WIDGET_SUPPORT
+        publishWidget()
+    }
+
+    private func publishWidget(forceReload: Bool = false) {
+        guard let widgetURL else { return }
         do {
-            guard try WidgetSnapshotFile.write(widgetAccounts) else { return }
+            let changed = try WidgetSnapshotFile.write(widgetAccounts, to: widgetURL)
+            guard changed || forceReload else { return }
             // A single poll can complete several source reads within a few milliseconds.
             widgetReload?.cancel()
-            widgetReload = Task {
+            widgetReload = Task { [reloadWidget] in
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled else { return }
-                WidgetCenter.shared.reloadTimelines(ofKind: "MockUsageWidget")
+                reloadWidget()
             }
         } catch { storageError = "The desktop widget snapshot could not be updated." }
-        #endif
     }
 
     private func write<T: Encodable>(_ value: T, name: String) throws {

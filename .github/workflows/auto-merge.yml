@@ -1,0 +1,34 @@
+name: Enable auto-merge
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  enable:
+    # Never check out PR code or grant this job to forks, bots or other authors.
+    if: >-
+      github.repository == 'Kubos-ko/MockUsage' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      !github.event.pull_request.draft &&
+      !github.event.pull_request.auto_merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable GitHub auto-merge for the submitted commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # GitHub enforces required checks and a current base. Preserve commit authors.
+          gh pr merge "$PR" --auto --merge --match-head-commit "$HEAD_SHA"
