@@ -32,6 +32,12 @@ Host files under `~/Library/Application Support/MockUsage` include configuration
 
 Each container may contain a reset journal and a short-lived Claude preflight cache in its provider home. The preflight record contains a credential fingerprint, not a token, and expires after 15 seconds. A fresh profile, runtime and confirmation binding must match before reuse. The record is removed after submission.
 
+## In-app updates
+
+`AppUpdater` schedules checks independently of usage collection. A manual check works when automatic checks are disabled. `UpdateRelease` accepts numeric stable versions from the upstream GitHub latest-release API and constructs the download URLs from the version. An offer never starts a download without confirmation. The checksum binds the expected filename to the ZIP and the Ed25519 signature authenticates the complete archive.
+
+`UpdateInstaller` stages the verified app next to its installed location. It checks both bundles, then uses a same-volume atomic exchange. The old process waits for a new instance to launch before terminating. If launch fails, a second exchange restores the previous app. The new instance registers its embedded widget and requests a timeline reload. Source settings, provider homes, widget data and system-managed widget configuration are outside the exchange. Update installation and limit resets exclude one another.
+
 ## Reset lifecycle
 
 Explicit UI confirmation → host freshness/runtime/grant checks → container runtime check → fresh profile and usage validation → durable reservation → one POST → normalized outcome → usage reconciliation.

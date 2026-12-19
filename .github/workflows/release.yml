@@ -31,6 +31,7 @@ jobs:
   publish:
     if: github.repository == 'Kubos-ko/MockUsage' && github.ref == 'refs/heads/main'
     needs: [validate, codeql]
+    environment: mockusage-releases
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -44,6 +45,10 @@ jobs:
         with:
           name: MockUsage-local-build
           path: dist
+      - name: Sign the tested archive for in-app updates
+        env:
+          MOCKUSAGE_UPDATE_SIGNING_KEY: ${{ secrets.MOCKUSAGE_UPDATE_SIGNING_KEY }}
+        run: python3 scripts/sign-update.py
       - name: Verify the tested archive and publish a new version
         env:
           GH_TOKEN: ${{ github.token }}

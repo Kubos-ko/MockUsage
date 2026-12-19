@@ -5,6 +5,7 @@ import UsageCore
 
 struct MainView: View {
     @EnvironmentObject var store: UsageStore
+    @ObservedObject private var updater = AppUpdater.shared
     @Environment(\.openWindow) private var openWindow
     let compact: Bool
     @State private var tab = "overview"
@@ -38,8 +39,16 @@ struct MainView: View {
                         }.help("Open dashboard")
                     }
                 }
-                Text("\(store.configuration.sources.count) sources · \(store.accounts.count) account groups")
-                    .usageFont(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text("\(store.configuration.sources.count) sources · \(store.accounts.count) account groups")
+                        .usageFont(.caption).foregroundStyle(.secondary)
+                    if let release = updater.available, tab != "settings" {
+                        Spacer()
+                        Button { tab = "settings" } label: {
+                            Label(updater.installing ? "Installing…" : "Update \(release.version.description)", systemImage: "arrow.down.circle")
+                        }.buttonStyle(.link).usageFont(.caption, weight: .semibold)
+                    }
+                }
                 Picker("View", selection: $tab) {
                     Text("Overview").tag("overview")
                     Text("Sources").tag("sources")
@@ -450,6 +459,54 @@ struct MenuBarPreferences: View {
     }
 }
 
+struct SoftwareUpdates: View {
+    @EnvironmentObject private var store: UsageStore
+    @ObservedObject private var updater = AppUpdater.shared
+    @State private var reviewed: UpdateRelease?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Software updates", systemImage: "arrow.down.circle").usageFont(.headline)
+                Spacer()
+                if updater.checking || updater.installing { ProgressView().controlSize(.small) }
+                Button("Check Now") { Task { await updater.check() } }
+                    .disabled(updater.checking || updater.installing)
+            }
+            Toggle("Check GitHub automatically every day", isOn: $updater.automatic)
+                .onChange(of: updater.automatic) { _, enabled in
+                    if enabled { Task { await updater.check(background: true) } }
+                }
+            if let release = updater.available {
+                HStack {
+                    Link("What's new in \(release.version.description)", destination: release.notesURL)
+                    Spacer()
+                    Button(updater.installing ? "Installing…" : "Update…") { reviewed = release }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(updater.installing || updater.checking || store.resetInProgress)
+                }
+            } else if updater.lastChecked != nil && updater.error == nil {
+                Label("You're up to date", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            }
+            if let error = updater.error {
+                Text(error).usageFont(.caption).foregroundStyle(.orange)
+                Link("View GitHub releases", destination: UpdateRelease.releasesURL)
+            }
+            if let date = updater.lastChecked {
+                Text("Last checked \(date.formatted(date: .abbreviated, time: .shortened))")
+                    .usageFont(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .alert("Update Mock Usage?", isPresented: Binding(get: { reviewed != nil },
+                set: { if !$0 { reviewed = nil } }), presenting: reviewed) { release in
+            Button("Update and Restart") { Task { await updater.install(release, store: store) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { release in
+            Text("Download and verify version \(release.version.description), then restart Mock Usage. Your accounts, settings and widget selections will be kept.")
+        }
+    }
+}
+
 struct PreferencesView: View {
     private var appVersion: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development"
@@ -463,6 +520,10 @@ struct PreferencesView: View {
         VStack(alignment: .leading, spacing: 20) {
             Text(appVersion).usageFont(.headline)
             Text("Collector protocol 1 · runtime compatibility is checked per source.").usageFont(.caption).foregroundStyle(.secondary)
+            #if WIDGET_SUPPORT
+            SoftwareUpdates()
+            Divider()
+            #endif
             MenuBarPreferences()
             Form {
                 Picker("Appearance", selection: $store.configuration.appearance) {

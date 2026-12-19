@@ -56,6 +56,16 @@ Clicking an action opens a confirmation with account, container, expiry and effe
 
 An uncertain outcome remains reserved in the container's reset journal; do not delete this protection to force another attempt. The app refreshes usage to reconcile the result and keeps sanitized diagnostics locally. Reset testing in the repository is entirely synthetic.
 
+## Software updates
+
+In the packaged app, open **Settings → Software updates**. The first automatic check runs at startup. While Mock Usage runs, the app checks for stable releases about once a day, including with the dashboard closed. Turn off **Check GitHub automatically every day** to check only when you choose **Check Now**. The request sends no account, container or usage data.
+
+When a newer version is available, click the update link near the source count to open Settings. You can read the release notes, dismiss the offer or choose **Update… → Update and Restart**. The app downloads the official ZIP and its checksum and signature only after confirmation. A limit reset in progress blocks installation.
+
+The updater replaces the app bundle at its current path. It leaves local settings, Docker sessions, menu bar selections and macOS widget configurations in place. The widget extension is registered again on restart. WidgetKit controls when its display refreshes.
+
+If installation fails, keep the current app until the issue is resolved. A signature error means the app refused the download. For a read-only location or an older version without an updater, quit Mock Usage and install the [release ZIP](https://github.com/Kubos-ko/MockUsage/releases/latest) in a writable Applications folder. Keep the existing data folders and widgets.
+
 ## Appearance and troubleshooting
 
 Use Settings for light/dark/system mode and native text zoom. Command +, Command -, and Command 0 also adjust zoom. Widgets have their own size-dependent typography.

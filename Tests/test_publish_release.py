@@ -35,6 +35,8 @@ class ReleaseTests(unittest.TestCase):
         Path("dist").mkdir()
         self.archive = Path("dist/MockUsage-1.10.0-macos-universal.zip")
         self.checksum = self.archive.with_suffix(".zip.sha256")
+        self.signature = self.archive.with_suffix(".zip.sig")
+        self.signature.write_bytes(bytes(64))
         self.package()
         self.releases = "v1.9.9\nv1.8.0"
         self.main = self.sha
@@ -72,7 +74,7 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, "gh", self.fake_gh), contextlib.redirect_stdout(io.StringIO()):
             release.publish(self.repo, self.sha)
 
-    def test_numeric_version_bump_publishes_only_the_verified_pair_on_the_checked_commit(self):
+    def test_numeric_version_bump_publishes_only_verified_assets_on_the_checked_commit(self):
         Path("dist/unrelated.txt").write_text("fixture")
         self.publish()
         tag, publication = self.writes
@@ -80,11 +82,17 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("sha=" + self.sha, tag)
         self.assertEqual(publication[:3], ("release", "create", self.tag))
         self.assertIn("--verify-tag", publication)
-        self.assertEqual(publication[-2:], (str(self.archive), str(self.checksum)))
+        self.assertEqual(publication[-3:], (str(self.archive), str(self.checksum), str(self.signature)))
         self.assertIn("New feature", self.notes)
         self.assertNotIn("Earlier feature", self.notes)
         self.assertIn(f"/{self.sha}/docs/images/demo.png", self.notes)
         self.assertIn(f"/download/{self.tag}/{self.archive.name}.sha256", self.notes)
+
+    def test_invalid_signature_size_stops_before_creating_a_tag(self):
+        self.signature.write_bytes(b"invalid")
+        with self.assertRaises(ValueError):
+            self.publish()
+        self.assertFalse(self.writes)
 
     def test_same_version_rollback_and_stale_main_do_nothing(self):
         for self.releases in [self.tag, "v2.0.0", "v1.10.1"]:

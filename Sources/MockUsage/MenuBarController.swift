@@ -13,8 +13,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
+        if ProcessInfo.processInfo.arguments.contains("--mockusage-updated") {
+            UpdateInstaller.refreshWidgetAfterLaunch()
+        }
         UsageStore.shared.start()
+        AppUpdater.shared.start()
         menuBar = MenuBarController(store: UsageStore.shared)
+    }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        AppUpdater.shared.installing ? .terminateCancel : .terminateNow
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

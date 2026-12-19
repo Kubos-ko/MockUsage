@@ -59,7 +59,7 @@ def release_notes(repo, sha, version, build, archive):
     gallery = gallery.replace("?raw=true", "")
     return f"""**Mock Usage {version} (build {build})** supports macOS 14 and later on Intel and Apple silicon.
 
-[**Download the universal ZIP**]({download}) · [SHA-256 checksum]({download}.sha256)
+[**Download the universal ZIP**]({download}) · [SHA-256 checksum]({download}.sha256) · [Update signature]({download}.sig)
 
 ### What's new
 
@@ -67,7 +67,8 @@ def release_notes(repo, sha, version, build, archive):
 
 ### Installation
 
-Download both files to the same folder and run `shasum -a 256 -c {archive.name}.sha256` there.
+In Mock Usage 0.12.0 or later, open **Settings → Software updates**. The app verifies the update signature automatically.
+For manual installation, download the ZIP and checksum to the same folder and run `shasum -a 256 -c {archive.name}.sha256` there.
 Extract the ZIP, quit any running copy of Mock Usage and move the app to Applications.
 The app and widget are ad-hoc signed and are not notarized. [Setup guide]({url}/blob/{sha}/README.md#install)
 
@@ -89,6 +90,9 @@ def publish(repo, sha):
         print(f"Skipping {tag}. This version or a newer version is already published.")
         return
     archive, checksum = verify_artifact(Path("dist"), version, build)
+    signature = archive.with_suffix(".zip.sig")
+    if signature.stat().st_size != 64:
+        raise ValueError("Expected a detached Ed25519 update signature")
     notes = release_notes(repo, sha, version, build, archive)
     refs = json.loads(gh("api", f"{api}/git/matching-refs/tags/{tag}"))
     ref = f"refs/tags/{tag}"
@@ -104,7 +108,7 @@ def publish(repo, sha):
         body = Path(directory) / "notes.md"
         body.write_text(notes)
         print(gh("release", "create", tag, "--repo", repo, "--verify-tag", "--title",
-                 f"Mock Usage {tag}", "--notes-file", str(body), str(archive), str(checksum)))
+                 f"Mock Usage {tag}", "--notes-file", str(body), str(archive), str(checksum), str(signature)))
 
 
 if __name__ == "__main__":

@@ -10,6 +10,12 @@ Configuration, account catalogs, usage snapshots, widget choices and diagnostics
 
 The app stores an account fingerprint for grouping/selection. It is not an OAuth credential, but it still belongs in local runtime data. Reset journals prevent repeating uncertain submissions; do not delete them to force retries.
 
+## Software updates
+
+The packaged app checks the public latest-release endpoint for `Kubos-ko/MockUsage` over HTTPS. Checks can be disabled in Settings. GitHub receives ordinary network request metadata, including the client IP address. The updater does not use a GitHub access token or send Docker configuration. It only accepts a higher stable version with canonical asset names and bounded sizes.
+
+After confirmation, the app verifies SHA-256 and the Ed25519 signature over the entire ZIP before extraction. It validates the host and widget identifiers, versions, architectures, embedded public key and macOS bundle signatures before an atomic swap. Update signing authenticates the archive independently of the ad-hoc macOS signature. It does not provide Apple notarization. See [release key requirements](docs/github.md#signing).
+
 ## Public-source audit
 
 Run `python3 scripts/audit-public.py` before committing/releasing, and `--history` before publishing existing history. The scanner checks common token/private-key patterns, private runtime filenames and personal home paths. It prints locations and categories, never matched values. It is a best-effort check, not proof that arbitrary secrets cannot exist. Review diffs and use GitHub secret scanning where available.
