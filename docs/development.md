@@ -54,6 +54,6 @@ The GitHub Actions validation workflow has read-only repository permissions, use
 
 The local release strips debug maps before signing and scans all bundle files. `scripts/package-release.sh` labels the archive `universal`, matching its Intel and Apple Silicon slices. Keep obsolete release archives out of GitHub Releases if they were built before this privacy check.
 
-Use `python3 scripts/audit-public.py --history` to include author/committer metadata and messages. An optional local-only `--private-terms` file can reject private organization or account names without embedding them in source. Never commit that file. Public history uses a generic contributor identity and reserved example email.
+Use `python3 scripts/audit-public.py --history` to include author/committer metadata and messages. An optional local-only `--private-terms` file can reject private organization or account names without embedding them in source. Never commit that file. The audit accepts the project owner's and GitHub Actions bot's exact ID-based noreply identities only in Git author and committer headers. Personal email addresses still fail the audit. The clean export helper uses a generic identity.
 
 Public UI previews are rendered from synthetic data using `python3 scripts/render-previews.py`; see `docs/images/README.md`.

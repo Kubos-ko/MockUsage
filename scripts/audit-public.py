@@ -17,6 +17,12 @@ PATTERNS = {
 PRIVATE_NAMES = {".env", "auth.json", ".credentials.json", "configuration.json", "usage-cache.json",
                  "model-catalogs.json", "widget-usage.json", "widget-read-receipt.json", "widget-timeline-receipt.json", "widget-timeline-history.json", "last-reset-diagnostic.json"}
 
+# Match only Git identity headers. Never exempt an entire mail domain or a commit message.
+PUBLIC_IDENTITIES = re.compile(
+    rb"^(?:author|committer) (?:Kubos-ko <36852228\+Kubos-ko|"
+    rb"github-actions\[bot\] <41898282\+github-actions\[bot\])"
+    rb"@users\.noreply\.github\.com> \d+ [+-]\d{4}$", re.MULTILINE | re.IGNORECASE)
+
 
 def git(*args):
     return subprocess.check_output(["git", *args])
@@ -33,6 +39,9 @@ def main():
         result = [kind for kind, expression in PATTERNS.items() if re.search(expression, data)]
         if any(term in data.lower() for term in private_terms):
             result.append("private-term")
+        if commit_metadata:
+            headers, divider, message = data.partition(b"\n\n")
+            data = PUBLIC_IDENTITIES.sub(b"", headers) + divider + message
         for email in re.findall(rb"[A-Za-z0-9._%+\[\]-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", data):
             # Exact public automation identities are allowed only in commit metadata.
             service_emails = {b"noreply" + b"@github.com", b"support" + b"@github.com", b"49699333+dependabot[bot]" + b"@users.noreply.github.com"}
