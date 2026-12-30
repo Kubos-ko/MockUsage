@@ -18,6 +18,7 @@ private final class StubGateway {
     var provider = "anthropic"
     var status = 200
     var validity = 180.0
+    var onExchange: (@MainActor () async -> Void)?
     var credential = "mg_tel_" + String(repeating: "a", count: 43)
     let proof = "mg_pair_" + String(repeating: "b", count: 43)
 
@@ -32,6 +33,7 @@ private final class StubGateway {
             body = ["device": "Desk", "provider": provider, "check": "01234567", "claim": proof,
                     "expires_at": formatter.string(from: Date().addingTimeInterval(validity))]
         case "exchange":
+            await onExchange?()
             body = ["id": UUID().uuidString, "token": credential]
         case "plan-snapshots":
             body = ["imported": 1, "duplicates": 0]
@@ -158,7 +160,7 @@ final class UsageExportTests: XCTestCase {
         stub.status = 200
         stub.credential = "wrong-token-type"
         do { try await store.finishPairing(claim, source: source); XCTFail() }
-        catch { XCTAssertEqual(error as? ExportError, .response) }
+        catch { XCTAssertEqual(error as? ExportError, .exchangeUncertain) }
         XCTAssertTrue(vault.items.isEmpty)
         XCTAssertTrue(store.configuration.exportItems.isEmpty)
     }
@@ -228,12 +230,52 @@ final class UsageExportTests: XCTestCase {
         XCTAssertNil(restarted.exportFresh(source))
     }
 
+    @MainActor func testConcurrentRefreshStaysDueUntilPairingIsSaved() async throws {
+        let store = try store()
+        store.configuration.dockerPath = root.appendingPathComponent("no-docker").path
+        let source = self.source
+        store.states[source.id]?.nextRefresh = .distantPast
+        stub.onExchange = { [weak store] in
+            await store?.refresh(source)
+            XCTAssertNil(store?.states[source.id]?.lastAttempt)
+            XCTAssertEqual(store?.states[source.id]?.nextRefresh, .distantPast)
+        }
+        try await pair(store)
+        XCTAssertNotNil(store.configuration.exportItems[source.id])
+        await store.refresh(source)
+        XCTAssertNotNil(store.states[source.id]?.lastAttempt)
+    }
+
+    @MainActor func testIdentityLostDuringExchangeRequiresRevocation() async throws {
+        let store = try store()
+        let source = self.source
+        stub.onExchange = { [weak store] in
+            store?.states[source.id]?.snapshot?.accountKey = String(repeating: "d", count: 64)
+        }
+        let claim = try await store.beginPairing(source, origin: origin, code: code)
+        do { try await store.finishPairing(claim, source: source); XCTFail() }
+        catch { XCTAssertEqual(error as? ExportError, .revokeDevice) }
+        XCTAssertEqual(store.exportStatus[source.id], ExportError.revokeDevice.message)
+        XCTAssertTrue(vault.items.isEmpty)
+        XCTAssertTrue(store.configuration.exportItems.isEmpty)
+    }
+
+    @MainActor func testPartialResetsDoNotExportACount() async throws {
+        let store = try store()
+        var snapshot = try reading()
+        snapshot.resets.state = "partial"
+        let event = try ExportReading(snapshot, identity: store.exportIdentity(for: source))
+        XCTAssertFalse(event.offers.contains { $0.kind == "reset" })
+        XCTAssertFalse(event.windows.isEmpty)
+    }
+
     @MainActor func testFailedPersistenceRollsBackCredential() async throws {
         let store = try store()
         let claim = try await store.beginPairing(source, origin: origin, code: code)
         try Data().write(to: root)
         do { try await store.finishPairing(claim, source: source); XCTFail() }
-        catch { XCTAssertEqual(error as? ExportError, .storage) }
+        catch { XCTAssertEqual(error as? ExportError, .revokeDevice) }
+        XCTAssertEqual(store.exportStatus[source.id], ExportError.revokeDevice.message)
         XCTAssertTrue(vault.items.isEmpty)
         XCTAssertTrue(store.configuration.exportItems.isEmpty)
     }

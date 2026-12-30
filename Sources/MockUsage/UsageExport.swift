@@ -7,6 +7,7 @@ import UsageCore
 
 enum ExportError: Error, Equatable {
     case origin, code, pairing, expired, pending, access, account, storage, offline, response, invalidReading
+    case exchangeUncertain, revokeDevice
     case limited(Date)
 
     var message: String {
@@ -18,6 +19,8 @@ enum ExportError: Error, Equatable {
         case .pending: return "Approve the device in the gateway and confirm again. Check for a duplicate device name."
         case .access: return "Gateway access denied. Check the pairing or reconnect the source."
         case .account: return "Source or account changed. Disconnect and pair the intended account."
+        case .exchangeUncertain: return "Pairing could not be confirmed. Check Telemetry and revoke this device if listed before starting over."
+        case .revokeDevice: return "The gateway issued a device token that could not be saved. Revoke this device in Telemetry before pairing again."
         case .storage: return "Check Keychain access and local storage. Revoke any unused device in the gateway."
         case .offline: return "Gateway unavailable. Check the server and its TLS certificate."
         case .response: return "Unexpected gateway response. Check the server before pairing or sending again."

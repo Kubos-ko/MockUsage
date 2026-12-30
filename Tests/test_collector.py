@@ -112,8 +112,18 @@ class CollectorTests(unittest.TestCase):
     def test_gpt_used_expired_or_unsupported_resets_are_excluded(self):
         good = dict(status="available", is_supported_by_plan=True, expires_at=200, title="Full reset")
         credits = [good, {**good, "status": "redeemed"}, {**good, "expires_at": 90},
-                   {**good, "is_supported_by_plan": False}, {**good, "expires_at": None}]
-        self.assertEqual(len(c.gpt_resets({"credits": credits}, 100)["items"]), 1)
+                   {**good, "is_supported_by_plan": False}]
+        inventory = c.gpt_resets({"credits": credits}, 100)
+        self.assertEqual(len(inventory["items"]), 1)
+        self.assertEqual(inventory["state"], "available")
+
+    def test_incomplete_gpt_reset_inventory_preserves_only_valid_grants_locally(self):
+        good = dict(status="available", is_supported_by_plan=True, expires_at=200, title="Full reset")
+        for missing in [None, {}, {**good, "expires_at": None}, {**good, "expires_at": "bad-date"}]:
+            with self.subTest(missing=missing):
+                inventory = c.gpt_resets({"credits": [good, missing]}, 100)
+                self.assertEqual(inventory["state"], "partial")
+                self.assertEqual(len(inventory["items"]), 1)
 
     def test_no_raw_account_identifiers_are_exported(self):
         result = c.normalize_claude({}, {"account": {"uuid": "secret-user", "email": "private@example.com"},

@@ -67,7 +67,13 @@ struct GatewayPairingView: View {
         task = Task { @MainActor in
             defer { busy = false }
             do { try await action() }
-            catch { problem = error as? ExportError ?? .offline }
+            catch {
+                problem = error as? ExportError ?? .offline
+                if problem == .revokeDevice || problem == .exchangeUncertain {
+                    claim = nil
+                    approved = false
+                }
+            }
         }
     }
 }

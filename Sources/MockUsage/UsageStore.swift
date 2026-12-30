@@ -41,6 +41,7 @@ final class UsageStore: ObservableObject {
     @Published var states: [UUID: SourceState] = [:]
     @Published var storageError: String?
     @Published private(set) var exportStatus: [UUID: String] = [:]
+    private var pairingRequests = Set<UUID>()
     private let gateway: GatewayClient
     private let vault: ExportVault
     private var uploads: [UUID: Task<Void, Never>] = [:]
@@ -273,7 +274,9 @@ final class UsageStore: ObservableObject {
     func effectiveInterval(_ source: Source) -> Int { source.interval < 0 ? configuration.interval : source.interval }
 
     func refresh(_ source: Source) async {
-        guard !resetInProgress, !(states[source.id]?.isLoading ?? false),
+        // A claim or exchange consumes a single-use proof. Keep its verified
+        // reading stable. A skipped due check stays due for the next timer tick.
+        guard !pairingRequests.contains(source.id), !resetInProgress, !(states[source.id]?.isLoading ?? false),
               source.enabled, configuration.sources.contains(source) else { return }
         // Provider Retry-After applies to automatic and manual refresh alike.
         if let deadline = states[source.id]?.retryNotBefore, deadline > Date() { return }
@@ -560,6 +563,8 @@ extension UsageStore {
     func beginPairing(_ source: Source, origin: String, code: String) async throws -> GatewayClaim {
         let identity = try exportIdentity(for: source)
         try checkPairing(source, identity: identity)
+        guard pairingRequests.insert(source.id).inserted else { throw ExportError.invalidReading }
+        defer { pairingRequests.remove(source.id) }
         let claim = try await gateway.begin(origin: origin, code: code, identity: identity)
         try checkPairing(source, identity: identity)
         return claim
@@ -567,17 +572,30 @@ extension UsageStore {
 
     func finishPairing(_ claim: GatewayClaim, source: Source) async throws {
         try checkPairing(source, identity: claim.identity)
-        let binding = try await gateway.exchange(claim)
-        try checkPairing(source, identity: binding.identity)
-        let item = UUID()
-        try vault.add(binding, id: item)
-        var next = configuration
-        next.exportItems[source.id] = item
+        guard pairingRequests.insert(source.id).inserted else { throw ExportError.invalidReading }
+        defer { pairingRequests.remove(source.id) }
+        let binding: ExportBinding
         do {
+            binding = try await gateway.exchange(claim)
+        } catch ExportError.offline, ExportError.response {
+            exportStatus[source.id] = ExportError.exchangeUncertain.message
+            throw ExportError.exchangeUncertain
+        }
+        let item = UUID()
+        var next = configuration
+        var added = false
+        do {
+            // The server has consumed the proof. Recheck the account even
+            // while scheduled reads are suspended, since settings can change.
+            try checkPairing(source, identity: binding.identity)
+            try vault.add(binding, id: item)
+            added = true
+            next.exportItems[source.id] = item
             try write(next, name: "configuration.json")
         } catch {
-            try? vault.remove(item)
-            throw ExportError.storage
+            if added { try? vault.remove(item) }
+            exportStatus[source.id] = ExportError.revokeDevice.message
+            throw ExportError.revokeDevice
         }
         configuration = next
         exportStatus[source.id] = "Paired · waiting for the next successful check."
