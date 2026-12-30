@@ -6,6 +6,8 @@ A source identifies a running Docker container and its provider. Add, edit, paus
 
 The app detects the runtime inside each container on every successful probe and can report detected metadata even when the usage request fails. Verified, unverified and unsupported compatibility are shown separately from connection health.
 
+Use **Pair gateway…** on an individual source to [share its limit readings](usage-export.md). This is optional. Choose **Disconnect export** to stop sharing and revoke the device in the gateway.
+
 ## Overview
 
 Each card shows provider-reported utilization, remaining percentage and reset countdowns. Hover over reset and measurement timestamps for the full date. Scoped model windows remain separate. Credits, extra usage and offers expand to reveal details; a zero spending cap is not converted into a fabricated percentage. Model availability is shown only in Sources.

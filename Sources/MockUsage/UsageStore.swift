@@ -40,6 +40,11 @@ final class UsageStore: ObservableObject {
     @Published var configuration: Configuration
     @Published var states: [UUID: SourceState] = [:]
     @Published var storageError: String?
+    @Published private(set) var exportStatus: [UUID: String] = [:]
+    private let gateway: GatewayClient
+    private let vault: ExportVault
+    private var uploads: [UUID: Task<Void, Never>] = [:]
+    private var limitedUntil: [UUID: Date] = [:]
     private var timer: Timer?
     private var sessionEvents: AnyCancellable?
     private let widgetURL: URL?
@@ -51,7 +56,9 @@ final class UsageStore: ObservableObject {
     private var notified: Set<String> = []
     private let directory: URL
 
-    init(directory: URL? = nil, widgetURL: URL? = nil, reloadWidget: @escaping () -> Void = {
+    init(directory: URL? = nil, widgetURL: URL? = nil,
+         gateway: GatewayClient = GatewayClient(), vault: ExportVault = ExportKeychain(),
+         reloadWidget: @escaping () -> Void = {
         WidgetCenter.shared.reloadTimelines(ofKind: "MockUsageWidget")
     }) {
         #if WIDGET_SUPPORT
@@ -60,6 +67,8 @@ final class UsageStore: ObservableObject {
         self.widgetURL = widgetURL
         #endif
         self.reloadWidget = reloadWidget
+        self.gateway = gateway
+        self.vault = vault
         self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("MockUsage", isDirectory: true)
         let configURL = self.directory.appendingPathComponent("configuration.json")
@@ -307,6 +316,7 @@ final class UsageStore: ObservableObject {
                     nextRefresh: effectiveInterval(source) > 0 ? Date().addingTimeInterval(Double(effectiveInterval(source))) : nil,
                     lastAttempt: Date())
                 notifyIfNeeded(snapshot, source: source)
+                exportFresh(source)
             } else {
                 fail(source, message: Self.message(for: response.error), retryAfter: response.retryAfter,
                      issue: .forCollector(response.error))
@@ -425,7 +435,14 @@ final class UsageStore: ObservableObject {
         guard source.isValid else { return }
         if let index = configuration.sources.firstIndex(where: { $0.id == source.id }) {
             let old = configuration.sources[index]
-            if old.container != source.container || old.provider != source.provider { states[source.id] = nil; modelCatalogs[source.id] = nil; persistModelCatalogs() }
+            if old.container != source.container || old.provider != source.provider {
+                disconnectExport(old)
+                states[source.id] = nil
+                modelCatalogs[source.id] = nil
+                persistModelCatalogs()
+            } else if !source.enabled {
+                uploads.removeValue(forKey: source.id)?.cancel()
+            }
             configuration.sources[index] = source
         } else { configuration.sources.append(source) }
         saveConfiguration()
@@ -434,12 +451,14 @@ final class UsageStore: ObservableObject {
     }
 
     func removeSource(_ source: Source) {
+        disconnectExport(source)
         configuration.sources.removeAll { $0.id == source.id }; states[source.id] = nil
         modelCatalogs[source.id] = nil; persistModelCatalogs()
         saveConfiguration(); persistCache()
     }
 
     func connectionChanged() {
+        for source in configuration.sources { disconnectExport(source) }
         states = [:]; modelCatalogs = [:]; persistModelCatalogs(); saveConfiguration(); persistCache()
         Task { await refreshAll() }
     }
@@ -522,5 +541,96 @@ final class UsageStore: ObservableObject {
                 UNUserNotificationCenter.current().add(.init(identifier: key, content: content, trigger: nil))
             }
         }
+    }
+}
+
+extension UsageStore {
+    func exportIdentity(for source: Source) throws -> ExportIdentity {
+        guard let state = states[source.id], state.isLive, !state.isLoading, let snapshot = state.snapshot
+        else { throw ExportError.invalidReading }
+        return try ExportIdentity(source: source, configuration: configuration, reading: snapshot, now: Date())
+    }
+
+    private func checkPairing(_ source: Source, identity: ExportIdentity) throws {
+        try Task.checkCancellation()
+        guard configuration.exportItems[source.id] == nil, try exportIdentity(for: source) == identity
+        else { throw ExportError.account }
+    }
+
+    func beginPairing(_ source: Source, origin: String, code: String) async throws -> GatewayClaim {
+        let identity = try exportIdentity(for: source)
+        try checkPairing(source, identity: identity)
+        let claim = try await gateway.begin(origin: origin, code: code, identity: identity)
+        try checkPairing(source, identity: identity)
+        return claim
+    }
+
+    func finishPairing(_ claim: GatewayClaim, source: Source) async throws {
+        try checkPairing(source, identity: claim.identity)
+        let binding = try await gateway.exchange(claim)
+        try checkPairing(source, identity: binding.identity)
+        let item = UUID()
+        try vault.add(binding, id: item)
+        var next = configuration
+        next.exportItems[source.id] = item
+        do {
+            try write(next, name: "configuration.json")
+        } catch {
+            try? vault.remove(item)
+            throw ExportError.storage
+        }
+        configuration = next
+        exportStatus[source.id] = "Paired · waiting for the next successful check."
+    }
+
+    func disconnectExport(_ source: Source) {
+        let id = source.id
+        uploads.removeValue(forKey: id)?.cancel()
+        limitedUntil[id] = nil
+        guard let item = configuration.exportItems.removeValue(forKey: id) else { return }
+        exportStatus[id] = "Disconnected locally. Revoke the device in the gateway."
+        do { try vault.remove(item) }
+        catch { exportStatus[id] = ExportError.storage.message }
+        do { try write(configuration, name: "configuration.json") }
+        catch { storageError = ExportError.storage.message }
+    }
+
+    // Only the successful collector path schedules an export. Never drain cache
+    // files or replay a failed request when the gateway comes back online.
+    @discardableResult
+    func exportFresh(_ source: Source) -> Task<Void, Never>? {
+        let id = source.id
+        guard let item = configuration.exportItems[id], uploads[id] == nil,
+              let snapshot = states[id]?.snapshot else { return nil }
+        let upload = Task { [vault, gateway] in
+            defer { if !Task.isCancelled { uploads[id] = nil } }
+            do {
+                try Task.checkCancellation()
+                let binding = try await Task.detached { try vault.load(item) }.value
+                try Task.checkCancellation()
+                guard configuration.exportItems[id] == item,
+                      states[id]?.snapshot?.capturedAt == snapshot.capturedAt else { return }
+                guard try exportIdentity(for: source) == binding.identity else { throw ExportError.account }
+                if let deadline = limitedUntil[id], deadline > Date() { return }
+                let reading = try ExportReading(snapshot, identity: binding.identity)
+                try await gateway.upload(reading, binding: binding)
+                guard !Task.isCancelled, configuration.exportItems[id] == item else { return }
+                exportStatus[id] = "Sent \(Date().formatted())"
+            } catch {
+                guard !Task.isCancelled, configuration.exportItems[id] == item else { return }
+                let problem = error as? ExportError ?? .storage
+                switch problem {
+                case .access, .account:
+                    disconnectExport(source)
+                    exportStatus[id] = problem.message + " Revoke the old device in the gateway."
+                case .limited(let deadline):
+                    limitedUntil[id] = deadline
+                    exportStatus[id] = problem.message
+                default: exportStatus[id] = problem.message
+                }
+            }
+        }
+        uploads[id] = upload
+        return upload
     }
 }

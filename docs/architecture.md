@@ -8,6 +8,10 @@ The host receives normalized usage, account fingerprints, reset eligibility and 
 
 UsageStore runs on the main actor, owns independent source states and a timer in common run-loop modes, groups verified account identities, persists settings/cache, and updates the widget snapshot. AppDelegate starts monitoring independently of dashboard visibility. MenuBarController observes store changes; the same selected accounts feed its bar image and percentage labels.
 
+## Optional gateway export
+
+A successful refresh can start one asynchronous export per paired source. UsageStore verifies account and Docker continuity against the Keychain binding. ExportReading creates a new allowlisted document. GatewayClient uses an ephemeral, redirect-denying URLSession and limits successful reply bodies to 16 KiB. Cancellation and an opaque item identifier guard completion after disconnection. Provider polling, menu rendering and widget updates run independently. See the [wire contract and failure behavior](usage-export.md).
+
 ## Adapters
 
 `RUNTIME_ADAPTERS` maps exact versions to stable adapter IDs. `ADAPTERS` supplies `collect()`, `models(client_version)` and `redeem(intent)`. Existing bindings must not be silently repointed when introducing a new API implementation. `READ_ONLY_FALLBACKS` handles unknown versions. `UNSUPPORTED_RUNTIMES` records proven incompatibilities with reasons.

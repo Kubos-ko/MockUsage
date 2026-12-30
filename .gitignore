@@ -30,3 +30,5 @@ mockusage-reset-journal/
 widget-timeline-receipt.json
 
 widget-timeline-history.json
+
+*.sk.md

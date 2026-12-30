@@ -51,6 +51,8 @@ class CollectorTests(unittest.TestCase):
         result = c.normalize_claude(data, {}, 100)
         self.assertEqual(result["windows"][0]["scope"], "Fable")
         self.assertIn("50%", result["offers"][0]["detail"])
+        self.assertEqual(result["offers"][0]["kind"], "allowance_percent")
+        self.assertEqual(result["offers"][0]["amount"], 50)
         self.assertIsNone(result["offers"][0]["expiresAt"])
 
     def grant(self, **kwargs):
@@ -123,6 +125,8 @@ class CollectorTests(unittest.TestCase):
     def test_cloud_credit_is_not_divided_by_one_hundred(self):
         result = c.normalize_claude({"iguana_necktie": {"remaining_dollars": 25, "resets_at": 200}}, {}, 100)
         self.assertIn("25", result["offers"][0]["detail"])
+        self.assertEqual(result["offers"][0]["kind"], "cloud_usd")
+        self.assertEqual(result["offers"][0]["amount"], 25)
         self.assertIsNone(result["extra"])
 
 

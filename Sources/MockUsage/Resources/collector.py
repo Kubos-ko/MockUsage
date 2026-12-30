@@ -333,7 +333,7 @@ def normalize_claude(data, profile, now, *, precise=False):
         item = limits[int(index)]
         model = (((item.get("scope") or {}).get("model") or {}).get("display_name"))
         if isinstance(model, str):
-            offers.append(dict(title=text(model) + " · included allowance",
+            offers.append(dict(title=text(model) + " · included allowance", kind="allowance_percent", amount=allowance,
                                detail=f"Up to {allowance:g}% of the shared weekly quota. Offer expiry is not supplied by this source.", expiresAt=None))
     # This block is a provider-reported cloud credit offer, not prepaid balance.
     cloud = data.get("iguana_necktie")
@@ -341,6 +341,7 @@ def normalize_claude(data, profile, now, *, precise=False):
         remaining = number(cloud.get("remaining_dollars"))
         if remaining is not None:
             offers.append(dict(title="Cloud-session credits", detail=f"USD {remaining:g} remaining",
+                               kind="cloud_usd", amount=remaining,
                                expiresAt=timestamp(cloud.get("resets_at"))))
     return dict(provider="claude", accountKey=fingerprint("claude", account.get("uuid"), org.get("uuid")),
                 plan=text(org.get("organization_type"), "Claude"), capturedAt=now, windows=windows,

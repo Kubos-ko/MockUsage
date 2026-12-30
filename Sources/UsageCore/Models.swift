@@ -78,6 +78,8 @@ public struct ResetInventory: Codable {
 }
 
 public struct Offer: Codable, Identifiable {
+    public var kind: String?
+    public var amount: Double?
     public var title: String
     public var detail: String
     public var expiresAt: Double?
@@ -145,6 +147,7 @@ public struct CollectorResponse: Codable {
 
 public struct Configuration: Codable {
     public var sources: [Source] = Source.defaults
+    public var exportItems: [UUID: UUID] = [:]
     public var interval = 300
     public var appearance = "system"
     public var refreshAfterWake = true
@@ -157,7 +160,7 @@ public struct Configuration: Codable {
     public var menuMaximum = 3
     public init() {}
     private enum CodingKeys: String, CodingKey {
-        case sources, interval, appearance, refreshAfterWake, notifications, dockerPath, dockerContext, zoom, hoverPreview, menuAccountIDs, menuMaximum
+        case sources, exportItems, interval, appearance, refreshAfterWake, notifications, dockerPath, dockerContext, zoom, hoverPreview, menuAccountIDs, menuMaximum
     }
     public init(from decoder: Decoder) throws {
         self.init()
@@ -167,6 +170,7 @@ public struct Configuration: Codable {
         appearance = try c.decodeIfPresent(String.self, forKey: .appearance) ?? "system"
         refreshAfterWake = try c.decodeIfPresent(Bool.self, forKey: .refreshAfterWake) ?? true
         notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? false
+        exportItems = try c.decodeIfPresent([UUID: UUID].self, forKey: .exportItems) ?? [:]
         dockerPath = try c.decodeIfPresent(String.self, forKey: .dockerPath) ?? "/usr/local/bin/docker"
         dockerContext = try c.decodeIfPresent(String.self, forKey: .dockerContext) ?? "desktop-linux"
         zoom = min(1.6, max(0.8, try c.decodeIfPresent(Double.self, forKey: .zoom) ?? 1))

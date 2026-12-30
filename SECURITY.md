@@ -8,7 +8,11 @@ Provider OAuth tokens stay in their existing container homes. The collector neve
 
 Configuration, account catalogs, usage snapshots, widget choices and diagnostics are local data. They are not included in the app archive or clean public export. Runtime JSON files, environment files, private keys and local diagnostics are ignored by Git. The repository starts new users with no hard-coded account names or containers.
 
-The app stores an account fingerprint for grouping/selection. It is not an OAuth credential, but it still belongs in local runtime data. Reset journals prevent repeating uncertain submissions; do not delete them to force retries.
+The app stores a stable account fingerprint for grouping and selection. Treat it as sensitive, linkable account data. Reset journals prevent repeating uncertain submissions; do not delete them to force retries.
+
+## Optional gateway export
+
+[Pairing a source](docs/usage-export.md) authorizes sending its fingerprint, normalized measurements and app version to the HTTPS origin you specify. The receiving server can link measurements across devices and observe network metadata. Confirm its ownership and retention policy before pairing. The disposable device credential is stored with the paired destination and identity in the Mac's local Keychain. Revoke the device on the server if the Mac is lost or before deleting app data. Provider tokens, raw identifiers and Docker settings are excluded from the upload.
 
 ## Software updates
 

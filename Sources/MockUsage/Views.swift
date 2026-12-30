@@ -330,6 +330,7 @@ struct ModelAvailabilityView: View {
 struct SourcesView: View {
     @EnvironmentObject var store: UsageStore
     @State private var editing: Source?
+    @State private var pairing: Source?
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach(store.configuration.sources) { source in
@@ -346,6 +347,19 @@ struct SourcesView: View {
                         Text(runtime.compatibility).usageFont(.caption).foregroundStyle(.secondary)
                     } else { Text("Runtime version unknown · refresh this source.").usageFont(.caption).foregroundStyle(.secondary) }
                     ModelAvailabilityView(source: source, allowsManualCheck: true)
+                    HStack {
+                        if store.configuration.exportItems[source.id] != nil {
+                            Button("Disconnect export") { store.disconnectExport(source) }
+                            Text(source.enabled ? "Gateway export enabled" : "Gateway export paused")
+                        } else {
+                            Button("Pair gateway…") { pairing = source }
+                                .disabled((try? store.exportIdentity(for: source)) == nil)
+                            Text("Export requires a recent verified reading.")
+                        }
+                    }.usageFont(.caption)
+                    if let status = store.exportStatus[source.id] {
+                        Text(status).usageFont(.caption).foregroundStyle(.secondary)
+                    }
                     Text(source.container).usageFont(.caption, design: .monospaced).textSelection(.enabled)
                     Text("\(source.provider.title) · \(source.enabled ? "Enabled" : "Paused") · \(intervalLabel(source.interval))").usageFont(.caption).foregroundStyle(.secondary)
                     if let state = store.states[source.id] {
@@ -359,6 +373,9 @@ struct SourcesView: View {
             Text("Containers with the same verified account share one quota card. Adding a source does not create or restart a container.")
                 .usageFont(.caption).foregroundStyle(.secondary)
         }.sheet(item: $editing) { source in SourceEditor(source: source).environmentObject(store).usageFont(.body).environment(\.usageTextScale, store.configuration.zoom) }
+        .sheet(item: $pairing) { source in
+            GatewayPairingView(source: source).environmentObject(store)
+        }
     }
     func intervalLabel(_ value: Int) -> String { value < 0 ? "App default" : value == 0 ? "Manual" : "Every \(value / 60) min" }
 }
@@ -387,6 +404,10 @@ struct SourceEditor: View {
                     Text("App default").tag(-1); IntervalOptions()
                 }
                 Toggle("Enabled", isOn: $source.enabled)
+            }
+            if store.configuration.exportItems[source.id] != nil {
+                Text("Removing this source or changing its provider or container disconnects export. Revoke its old device in the gateway.")
+                    .usageFont(.caption).foregroundStyle(.secondary)
             }
             if let error = discoveryError { Text(error).usageFont(.caption).foregroundStyle(.secondary) }
             HStack {
@@ -564,11 +585,18 @@ struct PreferencesView: View {
                 TextField("Docker CLI", text: $dockerPath)
                 TextField("Docker context", text: $dockerContext)
             }
+            if !store.configuration.exportItems.isEmpty {
+                Text("Changing Docker connections disconnects all gateway exports. Revoke the old devices in the gateway.")
+                    .usageFont(.caption).foregroundStyle(.secondary)
+            }
             Button("Apply Docker connection") {
                 store.configuration.dockerPath = dockerPath.trimmingCharacters(in: .whitespaces)
                 store.configuration.dockerContext = dockerContext.trimmingCharacters(in: .whitespaces)
                 store.connectionChanged()
-            }.disabled(dockerPath.isEmpty || dockerContext.isEmpty)
+            }.disabled(dockerPath.trimmingCharacters(in: .whitespaces).isEmpty ||
+                       dockerContext.trimmingCharacters(in: .whitespaces).isEmpty ||
+                       (dockerPath.trimmingCharacters(in: .whitespaces) == store.configuration.dockerPath &&
+                        dockerContext.trimmingCharacters(in: .whitespaces) == store.configuration.dockerContext))
             Text("Credentials remain inside containers. Claude and Codex resets require explicit confirmation and are sent from the container. Paid usage is never enabled by this app.")
                 .usageFont(.caption).foregroundStyle(.secondary)
         }.onAppear { dockerPath = store.configuration.dockerPath; dockerContext = store.configuration.dockerContext }
