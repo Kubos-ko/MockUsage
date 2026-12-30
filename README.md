@@ -4,7 +4,7 @@
 
 A native macOS dashboard, menu bar app and configurable desktop widget for usage limits in locally running **GPTMock** and **Claude Code** Docker containers.
 
-**Version 0.12.1, build 18.** macOS 14 or later. This is an independent local utility, not an official OpenAI or Anthropic app. It reads account usage rather than estimating it from token counts.
+**Version 0.13.0, build 19.** macOS 14 or later. This is an independent local utility, not an official OpenAI or Anthropic app. It reads account usage rather than estimating it from token counts.
 
 [Features](#features) · [Install](#install) · [Connect containers](#connect-containers) · [Documentation](#documentation)
 
@@ -38,6 +38,7 @@ All eight previews use numbered demo accounts and sample usage. Select any image
 
 ## Features
 
+- [Optional gateway export](docs/usage-export.md) shares fresh readings from individually paired sources. It stays off until you pair a device.
 - Account-level quota windows, model-specific limits, remaining allowance and reset times.
 - Extra usage, credits and provider offers when supplied by the account.
 - Multiple containers, with verified shared account identities grouped into one quota card.
@@ -123,6 +124,7 @@ Install full Xcode and Docker Desktop first. A source ZIP can be extracted to a 
 
 ## Documentation
 
+- [Gateway pairing, shared data and revocation](docs/usage-export.md).
 - [User guide](docs/user-guide.md): sources, widgets, menu bar, usage, resets and troubleshooting.
 - [Supported containers](docs/containers.md): image contract and validated versions.
 - [Architecture](docs/architecture.md): polling, adapters, storage, widget transport and reset safety.

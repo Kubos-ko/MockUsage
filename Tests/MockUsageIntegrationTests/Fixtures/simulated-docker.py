@@ -21,7 +21,7 @@ scenario = json.loads((root / 'scenario.json').read_text())
 module = {'__name__': 'offline_collector'}
 exec(compile(sys.stdin.read(), '<bundled-collector>', 'exec'), module)
 now = time.time()
-snapshot = dict(provider=provider, accountKey='synthetic-account', plan='Simulation', capturedAt=now,
+snapshot = dict(provider=provider, accountKey=scenario.get('accountKey', 'synthetic-account'), plan='Simulation', capturedAt=now,
     windows=[dict(id='weekly', title='Weekly window', scope='All models', usedPercent=42, resetsAt=now+3600)],
     extra=None, resets=dict(state='available', message='Synthetic inventory', items=[dict(id='fixture', title='Full reset',
         scope='Weekly', count=1, expiresAt=now+3600, usableNow=True, canReview=True, providerGrantID='fake',

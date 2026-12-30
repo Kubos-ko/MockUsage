@@ -333,7 +333,7 @@ def normalize_claude(data, profile, now, *, precise=False):
         item = limits[int(index)]
         model = (((item.get("scope") or {}).get("model") or {}).get("display_name"))
         if isinstance(model, str):
-            offers.append(dict(title=text(model) + " · included allowance",
+            offers.append(dict(title=text(model) + " · included allowance", kind="allowance_percent", amount=allowance,
                                detail=f"Up to {allowance:g}% of the shared weekly quota. Offer expiry is not supplied by this source.", expiresAt=None))
     # This block is a provider-reported cloud credit offer, not prepaid balance.
     cloud = data.get("iguana_necktie")
@@ -341,6 +341,7 @@ def normalize_claude(data, profile, now, *, precise=False):
         remaining = number(cloud.get("remaining_dollars"))
         if remaining is not None:
             offers.append(dict(title="Cloud-session credits", detail=f"USD {remaining:g} remaining",
+                               kind="cloud_usd", amount=remaining,
                                expiresAt=timestamp(cloud.get("resets_at"))))
     return dict(provider="claude", accountKey=fingerprint("claude", account.get("uuid"), org.get("uuid")),
                 plan=text(org.get("organization_type"), "Claude"), capturedAt=now, windows=windows,
@@ -373,12 +374,18 @@ def gpt_resets(data, now, usage=None):
     if not isinstance(data, dict) or not isinstance(data.get("credits"), list):
         return dict(state="unavailable", message="Reset inventory could not be read", items=[])
     result = []
+    malformed = False
     for i, credit in enumerate(data["credits"]):
-        if not isinstance(credit, dict):
+        if not isinstance(credit, dict) or not isinstance(credit.get("status"), str):
+            malformed = True
+            continue
+        if credit["status"] != "available" or credit.get("is_supported_by_plan") is False:
             continue
         expiry = timestamp(credit.get("expires_at"))
-        if (credit.get("status") != "available" or credit.get("is_supported_by_plan") is not True
-                or expiry is None or expiry <= now):
+        if credit.get("is_supported_by_plan") is not True or expiry is None:
+            malformed = True
+            continue
+        if expiry <= now:
             continue
         supported = credit.get("reset_type") == "codex_rate_limits"
         has_usage = gpt_reset_usage(usage)
@@ -396,7 +403,8 @@ def gpt_resets(data, now, usage=None):
                            detail="Refills eligible Codex usage limits, including the weekly and 5-hour windows when present. Does not add purchased credits or enable paid usage." if supported else "This reset type is not supported for direct redemption.",
                            availabilityMessage=message, canReview=ready,
                            count=1, expiresAt=expiry, usableNow=ready))
-    return dict(state="available", message="Saved resets; review in Codex", items=result)
+    return dict(state="partial" if malformed else "available",
+                message="Some reset records could not be read" if malformed else "Saved resets; review in Codex", items=result)
 
 
 def normalize_gpt(data, resets, now):

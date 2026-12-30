@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 (build 19)
+
+- Add optional [gateway export](docs/usage-export.md) to Sources. Each device requires approval in the gateway and confirmation on the Mac.
+- Bind a telemetry credential in Keychain to a verified account, provider, source and Docker connection.
+- Share fresh usage windows and numeric offers over HTTPS. Keep dashboards, notifications, menu bar and widgets independent of gateway availability.
+
 ## 0.12.1 (build 18)
 
 - This maintenance release is the first signed update available from within 0.12.0. Choose **Settings → Software updates → Check Now → Update… → Update and Restart**.
